@@ -11,8 +11,7 @@ The repository also contains an admin dashboard and unit, integration and cluste
 
 - Fixed **4 MiB** blocks with SHA-256 checksums for every block and every file.
 - **Replication factor 2**, placed on distinct nodes.
-- Browser-based user interface: register, sign in, browse folders, create folders, upload,
-  download and delete files.
+- Web app with account registration, sign-in and an admin dashboard.
 - Server-side block streaming: the browser only talks to the Coordinator; Storage Nodes stay on
   the private TCP network.
 - Heartbeats, suspect/offline detection, and automatic background repair.
@@ -52,7 +51,7 @@ traffic flows directly between nodes.
 |---|---|
 | `src/MiniVault.Protocol` | Binary protocol, shared HTTP DTOs and enums |
 | `src/MiniVault.Cli` | Interactive command-line client for the Coordinator API |
-| `src/MiniVault.Coordinator` | Web app, user vault, admin dashboard, metadata API, background services, SQLite/EF Core |
+| `src/MiniVault.Coordinator` | Web app, admin dashboard, metadata API, background services, SQLite/EF Core |
 | `src/MiniVault.StorageNode` | TCP block server, local block store, heartbeats |
 | `tests/MiniVault.UnitTests` | Protocol framing, checksums, placement and validation |
 | `tests/MiniVault.IntegrationTests` | In-process Coordinator + 3 nodes, API, web app and dashboard workflows |
@@ -60,6 +59,7 @@ traffic flows directly between nodes.
 | `tests/MiniVault.TestSupport` | Shared in-process cluster fixture and HTTP test client |
 | `scripts/demo.sh` | End-to-end local demo over the HTTP API |
 | `docker-compose.yml` | Coordinator and three Storage Nodes |
+| `minivault-monitoring/` | Self-hosted monitoring stack (Prometheus, Loki, Grafana, Alloy) |
 
 ## Quick start with Docker Compose
 
@@ -71,9 +71,9 @@ docker compose up -d --build
 
 Then open:
 
-- **User vault:** <http://localhost:8080/vault> — register a new account and start uploading.
 - **Admin console:** <http://localhost:8080/admin> — the default Compose admin is
   `admin` / `minivault-admin`.
+- **Create an account:** <http://localhost:8080/register>.
 
 Override the development defaults with environment variables:
 
@@ -92,6 +92,70 @@ docker compose down -v
 
 > The Compose file is intended for local development. It exposes the web app over plain HTTP and
 > uses development-friendly defaults; put it behind TLS and real secrets before exposing it.
+
+## Monitoring
+
+MiniVault ships a small self-hosted monitoring stack for the Coordinator and Storage Nodes:
+**Prometheus** stores metrics, **Loki** stores logs, **Grafana** provides dashboards and alerting,
+and a **Grafana Alloy** collector agent runs on each monitored Linux machine.
+
+The monitoring stack is its own Compose project:
+
+```bash
+cd minivault-monitoring
+cp .env.example .env   # then set GRAFANA_ADMIN_PASSWORD
+docker compose up -d
+```
+
+Then open:
+
+- Grafana: <http://localhost:3000> — admin / password from `.env`
+- Prometheus: <http://localhost:9090>
+- Loki readiness: <http://localhost:3100/ready>
+
+Prometheus runs with `--web.enable-remote-write-receiver` so Alloy agents can push host metrics to
+it. Loki keeps logs for seven days (compactor-managed retention). Grafana is provisioned with the
+Prometheus and Loki data sources automatically, plus the MiniVault host metrics dashboard from
+`minivault-monitoring/grafana/provisioning/dashboards/`.
+
+### Collect host metrics and logs with Alloy
+
+Install Grafana Alloy as a native service on each monitored Linux machine (the Coordinator host and
+every Storage Node) and point it at the monitoring host:
+
+```bash
+sudo cp minivault-monitoring/alloy/config.alloy /etc/alloy/config.alloy
+sudo systemctl restart alloy
+sudo systemctl enable alloy
+```
+
+Replace `MONITORING_HOST` and `HOST_LABEL` in the Alloy config. Alloy pushes scraped host metrics
+via the Prometheus remote write receiver and forwards system and application logs to Loki. Keep the
+agents on a private network; do not expose ports 9090 / 3100 publicly.
+
+### Verify and alert
+
+- In Prometheus, check the `up` query, then verify host metrics such as
+  `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`, `node_filesystem_size_bytes`,
+  `node_disk_read_bytes_total` and `node_network_receive_bytes_total`.
+- In Grafana **Explore**, query Loki with `{job="minivault"}` for application logs or
+  `{job="system"}` for syslog/auth logs, and filter with `|= "error"`.
+
+Create a disk usage alert from the Prometheus data source, e.g. the `HostRootDiskUsageHigh` rule
+(based on `node_filesystem_avail_bytes` / `node_filesystem_size_bytes` for the root filesystem,
+firing above 90% with a 5m pending period and 1m evaluation interval).
+
+### Retention and limits
+
+- Prometheus: 15 days of metrics (`--storage.tsdb.retention.time=15d`).
+- Loki: 7 days of logs (`retention_period: 168h`).
+
+See `minivault-monitoring/` for the Compose file, Prometheus/Loki/Grafana configurations and the
+Alloy agent config.
+
+> The monitoring stack is a learning/MVP deployment, not a hardened production deployment. Keep the
+> monitoring network private; Loki and Prometheus do not provide a complete authentication boundary
+> by default.
 
 ## Local development
 
@@ -128,8 +192,8 @@ ASPNETCORE_ENVIRONMENT=Development \
 Repeat with node id `...002` / port `7102` and `...003` / port `7103`, using distinct data
 directories.
 
-Then open <http://127.0.0.1:5099/vault>, create an account and use the web interface. The admin
-console is at <http://127.0.0.1:5099/admin> with `admin` / `minivault-admin` in Development.
+Then open the admin console at <http://127.0.0.1:5099/admin> with `admin` / `minivault-admin`
+in Development, or create an account at <http://127.0.0.1:5099/register>.
 
 ### One-command demo
 
@@ -147,17 +211,15 @@ at the end.
 | Page | Contents |
 |---|---|
 | `/register` | Create a new account |
-| `/login` | Sign in to the user vault or admin console |
-| `/vault` | Folders and files: create folders, upload, download, delete |
+| `/login` | Sign in to the web app |
 | `/admin` | Admin cluster overview |
 | `/admin/nodes` | Node status, capacity, last heartbeat, stored blocks |
 | `/admin/files` | File browser with block and replica details |
 | `/admin/replication` | Under-replicated and lost blocks, repair history |
 
-The user vault shows breadcrumbs and per-file status. Uploads report block progress, and
-downloads are served from a replica with checksum verification. Admin pages require the **Admin**
-role; a signed-in non-admin who opens one is sent to `/access-denied`. The cookie is valid for
-eight hours, and the dashboard hub is exposed at `/hubs/dashboard`.
+Admin pages require the **Admin** role; a signed-in non-admin who opens one is sent to
+`/access-denied`. The cookie is valid for eight hours, and the dashboard hub is exposed at
+`/hubs/dashboard`.
 
 ## Interactive CLI
 
