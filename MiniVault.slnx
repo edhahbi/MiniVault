@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/MiniVault.ClusterTests/MiniVault.ClusterTests.csproj" />
     <Project Path="tests/MiniVault.IntegrationTests/MiniVault.IntegrationTests.csproj" />
+    <Project Path="tests/MiniVault.TestSupport/MiniVault.TestSupport.csproj" />
     <Project Path="tests/MiniVault.UnitTests/MiniVault.UnitTests.csproj" />
   </Folder>
 </Solution>

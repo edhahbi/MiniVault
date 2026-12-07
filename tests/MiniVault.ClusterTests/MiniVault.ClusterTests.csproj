@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
@@ -14,6 +15,7 @@
     <ProjectReference Include="..\..\src\MiniVault.Coordinator\MiniVault.Coordinator.csproj" />
     <ProjectReference Include="..\..\src\MiniVault.StorageNode\MiniVault.StorageNode.csproj" />
     <ProjectReference Include="..\..\src\MiniVault.Cli\MiniVault.Cli.csproj" />
+    <ProjectReference Include="..\MiniVault.TestSupport\MiniVault.TestSupport.csproj" />
   </ItemGroup>
 
   <ItemGroup>
