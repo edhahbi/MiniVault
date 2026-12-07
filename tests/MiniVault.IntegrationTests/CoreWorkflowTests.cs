@@ -180,11 +180,15 @@ public sealed class CoreWorkflowTests(MiniVaultClusterFixture fixture)
 
         using var nodes = await browser.GetAsync("/nodes");
         Assert.Equal(HttpStatusCode.OK, nodes.StatusCode);
-        Assert.Contains("Storage nodes", await nodes.Content.ReadAsStringAsync());
+        var nodesHtml = await nodes.Content.ReadAsStringAsync();
+        Assert.Contains("Storage nodes", nodesHtml);
+        Assert.Contains("nodesCapacityChart", nodesHtml);
 
         using var replication = await browser.GetAsync("/replication");
         Assert.Equal(HttpStatusCode.OK, replication.StatusCode);
-        Assert.Contains("Under-replicated blocks", await replication.Content.ReadAsStringAsync());
+        var replicationHtml = await replication.Content.ReadAsStringAsync();
+        Assert.Contains("Under-replicated blocks", replicationHtml);
+        Assert.Contains("replicaHealthChart", replicationHtml);
     }
 
     [Fact]

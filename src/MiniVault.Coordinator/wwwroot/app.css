@@ -412,6 +412,11 @@ h2 {
     max-height: 230px;
 }
 
+.chart-wrap-narrow {
+    max-width: 420px;
+    margin: 0 auto;
+}
+
 /* ---------- Tables ---------- */
 
 .vault-table {

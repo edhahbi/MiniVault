@@ -72,6 +72,18 @@ else
     <div class="panel mb-3">
         <div class="panel-header">
             <div>
+                <h2>Replica health</h2>
+                <p>Healthy replicas compared with under-replicated and lost blocks.</p>
+            </div>
+        </div>
+        <div class="chart-wrap chart-wrap-narrow">
+            <canvas id="replicaHealthChart" height="220"></canvas>
+        </div>
+    </div>
+
+    <div class="panel mb-3">
+        <div class="panel-header">
+            <div>
                 <h2>Under-replicated blocks</h2>
                 <p>Blocks with fewer healthy replicas than the configured replication factor.</p>
             </div>
@@ -200,5 +212,31 @@ else
         metrics = snapshot;
         underReplicated = blocks;
         repairs = operations;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (metrics is not null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync(
+                    "miniVault.renderReplicaHealthChart",
+                    "replicaHealthChart",
+                    metrics.HealthyReplicas,
+                    metrics.UnderReplicatedBlocks,
+                    metrics.LostBlocks);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The circuit is already gone.
+            }
+            catch (InvalidOperationException)
+            {
+                // Prerendering has no JS runtime.
+            }
+        }
     }
 }

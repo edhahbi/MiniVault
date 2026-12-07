@@ -140,6 +140,111 @@
         });
     }
 
+    function renderNodesCapacityChart(id, labels, used, capacity) {
+        const free = capacity.map((value, index) => Math.max(0, value - (used[index] || 0)));
+        const axisTicks = {
+            color: "#8fa2bd",
+            callback: (value) => formatBytes(value)
+        };
+
+        renderChart(id, {
+            type: "bar",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: "Used",
+                        data: used,
+                        backgroundColor: "rgba(79,140,255,0.78)",
+                        borderColor: "#4f8cff",
+                        borderWidth: 1,
+                        borderRadius: 6,
+                        maxBarThickness: 46
+                    },
+                    {
+                        label: "Free",
+                        data: free,
+                        backgroundColor: "rgba(27,41,66,0.92)",
+                        borderColor: "#233553",
+                        borderWidth: 1,
+                        borderRadius: 6,
+                        maxBarThickness: 46
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: "bottom",
+                        labels: {
+                            color: "#8fa2bd",
+                            usePointStyle: true,
+                            boxWidth: 8,
+                            padding: 18
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => `${context.dataset.label}: ${formatBytes(context.raw)}`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        stacked: true,
+                        ticks: { color: "#8fa2bd" },
+                        grid: { display: false }
+                    },
+                    y: {
+                        stacked: true,
+                        beginAtZero: true,
+                        ticks: axisTicks,
+                        grid: { color: "rgba(143,162,189,0.12)" }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderReplicaHealthChart(id, healthy, underReplicated, lost) {
+        renderChart(id, {
+            type: "doughnut",
+            data: {
+                labels: ["Healthy replicas", "Under-replicated blocks", "Lost blocks"],
+                datasets: [{
+                    data: [healthy, underReplicated, lost],
+                    backgroundColor: ["#22c55e", "#f59e0b", "#ef4444"],
+                    borderColor: ["#22c55e", "#f59e0b", "#ef4444"],
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: "68%",
+                plugins: {
+                    legend: {
+                        position: "bottom",
+                        labels: {
+                            color: "#8fa2bd",
+                            usePointStyle: true,
+                            boxWidth: 8,
+                            padding: 18
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => `${context.label}: ${context.raw}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     function formatBytes(value) {
         const units = ["B", "KiB", "MiB", "GiB", "TiB"];
         let size = Number(value) || 0;
@@ -158,6 +263,8 @@
         subscribe,
         unsubscribe,
         refreshIcons,
-        renderOverviewCharts
+        renderOverviewCharts,
+        renderNodesCapacityChart,
+        renderReplicaHealthChart
     };
 })();

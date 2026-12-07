@@ -8,7 +8,7 @@ RUN dotnet restore src/MiniVault.Coordinator/MiniVault.Coordinator.csproj
 
 COPY src/ src/
 RUN dotnet publish src/MiniVault.Coordinator/MiniVault.Coordinator.csproj \
-    -c Release -o /app --no-restore /p:UseAppHost=false
+    -c Release -o /app /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app

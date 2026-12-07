@@ -55,6 +55,18 @@ else
         </div>
     </div>
 
+    <div class="panel mb-3">
+        <div class="panel-header">
+            <div>
+                <h2>Storage capacity</h2>
+                <p>Used and free space reported by each storage node.</p>
+            </div>
+        </div>
+        <div class="chart-wrap">
+            <canvas id="nodesCapacityChart" height="220"></canvas>
+        </div>
+    </div>
+
     <div class="panel">
         <div class="panel-header">
             <div>
@@ -118,4 +130,30 @@ else
 
     protected override async Task LoadAsync() =>
         nodes = await Metrics.GetNodesAsync(CancellationToken.None);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (nodes is { Count: > 0 })
+        {
+            try
+            {
+                await JS.InvokeVoidAsync(
+                    "miniVault.renderNodesCapacityChart",
+                    "nodesCapacityChart",
+                    nodes.Select(node => $"{node.Host}:{node.TcpPort}").ToArray(),
+                    nodes.Select(node => node.UsedBytes).ToArray(),
+                    nodes.Select(node => node.CapacityBytes).ToArray());
+            }
+            catch (JSDisconnectedException)
+            {
+                // The circuit is already gone.
+            }
+            catch (InvalidOperationException)
+            {
+                // Prerendering has no JS runtime.
+            }
+        }
+    }
 }
