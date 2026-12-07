@@ -485,3 +485,9 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# MiniVault runtime state
+*.db
+*.db-shm
+*.db-wal
+TestResults/
