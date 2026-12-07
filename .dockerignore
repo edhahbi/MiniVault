@@ -1,0 +1,15 @@
+.git
+.gitignore
+.idea
+**/bin
+**/obj
+**/TestResults
+**/*.db
+**/*.db-shm
+**/*.db-wal
+tests
+skills
+scripts
+demo
+README.md
+docker-compose.yml

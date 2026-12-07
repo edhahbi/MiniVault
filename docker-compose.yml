@@ -1,0 +1,86 @@
+name: minivault
+
+x-node-environment: &node-environment
+  Node__CoordinatorUrl: http://coordinator:8080
+  Node__ClusterSecret: ${MINIVAULT_CLUSTER_SECRET:-minivault-compose-cluster-secret}
+  Node__TcpPort: "7001"
+  Node__DataDirectory: /data
+  Node__HeartbeatIntervalSeconds: "2"
+
+services:
+  coordinator:
+    build:
+      context: .
+      dockerfile: src/MiniVault.Coordinator/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Data Source=/data/minivault.db
+      Cluster__SharedSecret: ${MINIVAULT_CLUSTER_SECRET:-minivault-compose-cluster-secret}
+      Jwt__SigningKey: ${MINIVAULT_JWT_SIGNING_KEY:-minivault-compose-signing-key-0123456789abcdef}
+      Admin__Password: ${MINIVAULT_ADMIN_PASSWORD:-minivault-admin}
+    ports:
+      - "8080:8080"
+    volumes:
+      - coordinator-data:/data
+    restart: unless-stopped
+
+  node1:
+    build:
+      context: .
+      dockerfile: src/MiniVault.StorageNode/Dockerfile
+    environment:
+      <<: *node-environment
+      Node__NodeId: 00000000-0000-0000-0000-000000000001
+      Node__AdvertisedHost: node1
+    volumes:
+      - node1-data:/data
+    depends_on:
+      - coordinator
+    restart: unless-stopped
+
+  node2:
+    build:
+      context: .
+      dockerfile: src/MiniVault.StorageNode/Dockerfile
+    environment:
+      <<: *node-environment
+      Node__NodeId: 00000000-0000-0000-0000-000000000002
+      Node__AdvertisedHost: node2
+    volumes:
+      - node2-data:/data
+    depends_on:
+      - coordinator
+    restart: unless-stopped
+
+  node3:
+    build:
+      context: .
+      dockerfile: src/MiniVault.StorageNode/Dockerfile
+    environment:
+      <<: *node-environment
+      Node__NodeId: 00000000-0000-0000-0000-000000000003
+      Node__AdvertisedHost: node3
+    volumes:
+      - node3-data:/data
+    depends_on:
+      - coordinator
+    restart: unless-stopped
+
+  cli:
+    build:
+      context: .
+      dockerfile: src/MiniVault.Cli/Dockerfile
+    environment:
+      MINIVAULT_COORDINATOR: http://coordinator:8080
+      MINIVAULT_SESSION: /state/session.json
+    volumes:
+      - cli-state:/state
+      - ./demo:/demo
+    profiles: ["cli"]
+
+volumes:
+  coordinator-data:
+  node1-data:
+  node2-data:
+  node3-data:
+  cli-state:
