@@ -4,7 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
-using MiniVault.Protocol.Checksums;
+
 using MiniVault.Protocol.Endpoints;
 using MiniVault.Protocol.Messages;
 using MiniVault.Protocol.Tcp;

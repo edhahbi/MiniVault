@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Logging;
-
 namespace MiniVault.StorageNode;
 
 /// <summary>Source-generated log messages for the storage node.</summary>

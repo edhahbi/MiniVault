@@ -1,15 +1,11 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using MiniVault.Cli;
-using MiniVault.Cli.Transfer;
 using MiniVault.Coordinator;
 using MiniVault.Protocol.Contracts;
-using MiniVault.Protocol.Transfer;
 using MiniVault.StorageNode;
 using MiniVault.StorageNode.Blocks;
 using MiniVault.StorageNode.Tcp;
@@ -211,62 +207,18 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
         return adminToken;
     }
 
-    public async Task<FileResponse> UploadAsync(
+    public static Task<FileResponse> UploadAsync(
         VaultApiClient api,
         byte[] content,
         string path,
-        CancellationToken cancellationToken = default)
-    {
-        var directory = Path.Combine(RootDirectory, "transfer");
-        Directory.CreateDirectory(directory);
-        var localPath = Path.Combine(directory, $"{Guid.NewGuid():N}.bin");
-        await File.WriteAllBytesAsync(localPath, content, cancellationToken);
+        CancellationToken cancellationToken = default) =>
+        api.UploadAsync(path, content, cancellationToken);
 
-        try
-        {
-            var uploader = new VaultUploader(new BlockTransferClient());
-            var result = await uploader.UploadAsync(
-                api,
-                localPath,
-                path,
-                progress: null,
-                cancellationToken);
-            return result.File;
-        }
-        finally
-        {
-            File.Delete(localPath);
-        }
-    }
-
-    public async Task<byte[]> DownloadAsync(
+    public static Task<byte[]> DownloadAsync(
         VaultApiClient api,
         string path,
-        CancellationToken cancellationToken = default)
-    {
-        var directory = Path.Combine(RootDirectory, "transfer");
-        Directory.CreateDirectory(directory);
-        var localPath = Path.Combine(directory, $"{Guid.NewGuid():N}.bin");
-
-        try
-        {
-            var downloader = new VaultDownloader(new BlockTransferClient());
-            await downloader.DownloadAsync(
-                api,
-                path,
-                localPath,
-                progress: null,
-                cancellationToken);
-            return await File.ReadAllBytesAsync(localPath, cancellationToken);
-        }
-        finally
-        {
-            if (File.Exists(localPath))
-            {
-                File.Delete(localPath);
-            }
-        }
-    }
+        CancellationToken cancellationToken = default) =>
+        api.DownloadByPathAsync(path, cancellationToken);
 
     public async Task WaitForHealthyNodesAsync(int expected, TimeSpan timeout)
     {

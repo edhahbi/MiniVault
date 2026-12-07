@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using MiniVault.Coordinator.Application.Dashboard;
+
 using MiniVault.Coordinator.Application.Directories;
 using MiniVault.Coordinator.Infrastructure.Persistence;
 using MiniVault.Protocol.Contracts;

@@ -1,6 +1,5 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using MiniVault.Coordinator.Api.Endpoints;
@@ -85,6 +84,14 @@ public static class CoordinatorApp
         var connectionString = builder.Configuration.GetConnectionString("Default")
             ?? "Data Source=minivault.db";
 
+        var maxFileSizeBytes = builder.Configuration.GetValue(
+            "Cluster:MaxFileSizeBytes",
+            10L * 1024 * 1024 * 1024);
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Limits.MaxRequestBodySize = maxFileSizeBytes + (1024 * 1024);
+        });
+
         builder.Services.AddDbContextFactory<CoordinatorDbContext>(
             options => options.UseSqlite(connectionString));
 
@@ -100,6 +107,7 @@ public static class CoordinatorApp
         builder.Services.AddScoped<UploadService>();
         builder.Services.AddScoped<FileService>();
         builder.Services.AddScoped<FileDeletionService>();
+        builder.Services.AddScoped<VaultFileTransferService>();
         builder.Services.AddScoped<NodeRegistry>();
         builder.Services.AddScoped<MetricsService>();
         builder.Services.AddScoped<RepairService>();
@@ -110,7 +118,13 @@ public static class CoordinatorApp
         builder.Services.AddHostedService<RepairBackgroundService>();
         builder.Services.AddHostedService<CleanupBackgroundService>();
 
-        builder.Services.AddSignalR();
+        builder.Services.AddSignalR(options =>
+        {
+            // Blazor Server streams browser uploads through the circuit; the default 32 KB
+            // message limit is too small for the InputFile transfer chunks, and the previous
+            // 1 MiB cap rejected larger uploads outright, so allow up to the configured maximum.
+            options.MaximumReceiveMessageSize = maxFileSizeBytes;
+        });
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
         builder.Services.AddCascadingAuthenticationState();
 

@@ -6,7 +6,6 @@ using MiniVault.Coordinator.Domain.Nodes;
 using MiniVault.Coordinator.Hubs;
 using MiniVault.Coordinator.Infrastructure.Persistence;
 using MiniVault.Coordinator.Infrastructure.StorageNodeClients;
-using MiniVault.Protocol.Contracts;
 
 namespace MiniVault.Coordinator.Application.Files;
 

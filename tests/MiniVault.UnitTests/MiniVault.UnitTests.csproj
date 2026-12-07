@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\MiniVault.Cli\MiniVault.Cli.csproj" />
     <ProjectReference Include="..\..\src\MiniVault.Protocol\MiniVault.Protocol.csproj" />
     <ProjectReference Include="..\..\src\MiniVault.Coordinator\MiniVault.Coordinator.csproj" />
     <ProjectReference Include="..\..\src\MiniVault.StorageNode\MiniVault.StorageNode.csproj" />

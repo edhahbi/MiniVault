@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using MiniVault.Protocol.Contracts;
 
 namespace MiniVault.Coordinator;
@@ -71,4 +70,10 @@ internal static partial class CoordinatorLog
 
     [LoggerMessage(EventId = 2022, Level = LogLevel.Information, Message = "Database migrations applied.")]
     public static partial void MigrationsApplied(ILogger logger);
+
+    [LoggerMessage(EventId = 2023, Level = LogLevel.Information, Message = "Streamed upload completed for file {FileId} ({Size} bytes, {BlockCount} blocks).")]
+    public static partial void StreamUploadCompleted(ILogger logger, Guid fileId, long size, int blockCount);
+
+    [LoggerMessage(EventId = 2024, Level = LogLevel.Information, Message = "Streamed download completed for file {FileId} ({Size} bytes, {BlockCount} blocks).")]
+    public static partial void StreamDownloadCompleted(ILogger logger, Guid fileId, long size, int blockCount);
 }

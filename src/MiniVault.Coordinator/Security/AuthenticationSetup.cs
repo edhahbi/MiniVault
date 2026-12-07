@@ -1,7 +1,5 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using MiniVault.Coordinator.Configuration;
@@ -25,6 +23,7 @@ public static class AuthenticationSetup
             {
                 options.ForwardDefaultSelector = context =>
                     context.Request.Cookies.ContainsKey(CookieName)
+                        || !IsApiOrHub(context.Request.Path)
                         ? CookieAuthenticationDefaults.AuthenticationScheme
                         : JwtBearerDefaults.AuthenticationScheme;
             })
@@ -60,7 +59,7 @@ public static class AuthenticationSetup
                         return Task.CompletedTask;
                     }
 
-                    context.Response.Redirect("/login?error=forbidden");
+                    context.Response.Redirect("/access-denied");
                     return Task.CompletedTask;
                 };
             })

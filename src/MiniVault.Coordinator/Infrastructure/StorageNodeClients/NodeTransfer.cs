@@ -27,7 +27,8 @@ public sealed class NodeTransfer
 
     public Task<ProtocolResponse> PingAsync(StorageNode node, CancellationToken cancellationToken) =>
         ExecuteAsync(
-            node,
+            node.Host,
+            node.TcpPort,
             token => client.PingAsync(Endpoint(node), token),
             cancellationToken);
 
@@ -37,7 +38,8 @@ public sealed class NodeTransfer
         string clusterSecret,
         CancellationToken cancellationToken) =>
         ExecuteAsync(
-            node,
+            node.Host,
+            node.TcpPort,
             token => client.DeleteBlockAsync(Endpoint(node), blockId, clusterSecret, token),
             cancellationToken);
 
@@ -49,7 +51,8 @@ public sealed class NodeTransfer
         string clusterSecret,
         CancellationToken cancellationToken) =>
         ExecuteAsync(
-            source,
+            source.Host,
+            source.TcpPort,
             token => client.CopyBlockAsync(
                 Endpoint(source),
                 blockId,
@@ -63,13 +66,40 @@ public sealed class NodeTransfer
         StorageNode node,
         Guid blockId,
         CancellationToken cancellationToken) =>
+        GetBlockAsync(node.Host, node.TcpPort, blockId, cancellationToken);
+
+    public Task<ProtocolResponse> PutBlockAsync(
+        string host,
+        int port,
+        Guid blockId,
+        byte[] data,
+        string checksum,
+        CancellationToken cancellationToken) =>
         ExecuteAsync(
-            node,
-            token => client.GetBlockAsync(Endpoint(node), blockId, token),
+            host,
+            port,
+            token => client.PutBlockAsync(
+                new NodeEndpoint(host, port),
+                blockId,
+                data,
+                checksum,
+                token),
+            cancellationToken);
+
+    public Task<BlockTransferResult> GetBlockAsync(
+        string host,
+        int port,
+        Guid blockId,
+        CancellationToken cancellationToken) =>
+        ExecuteAsync(
+            host,
+            port,
+            token => client.GetBlockAsync(new NodeEndpoint(host, port), blockId, token),
             cancellationToken);
 
     private async Task<ProtocolResponse> ExecuteAsync(
-        StorageNode node,
+        string host,
+        int port,
         Func<CancellationToken, Task<ProtocolResponse>> operation,
         CancellationToken cancellationToken)
     {
@@ -81,18 +111,19 @@ public sealed class NodeTransfer
         }
         catch (ProtocolException exception)
         {
-            CoordinatorLog.NodeRequestFailed(logger, node.Host, node.TcpPort, exception.Message);
+            CoordinatorLog.NodeRequestFailed(logger, host, port, exception.Message);
             return ProtocolResponse.Error(ProtocolResultCode.InternalError, exception.Message);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            CoordinatorLog.NodeRequestFailed(logger, node.Host, node.TcpPort, "The request timed out.");
+            CoordinatorLog.NodeRequestFailed(logger, host, port, "The request timed out.");
             return ProtocolResponse.Error(ProtocolResultCode.InternalError, "The node request timed out.");
         }
     }
 
     private async Task<BlockTransferResult> ExecuteAsync(
-        StorageNode node,
+        string host,
+        int port,
         Func<CancellationToken, Task<BlockTransferResult>> operation,
         CancellationToken cancellationToken)
     {
@@ -104,14 +135,14 @@ public sealed class NodeTransfer
         }
         catch (ProtocolException exception)
         {
-            CoordinatorLog.NodeRequestFailed(logger, node.Host, node.TcpPort, exception.Message);
+            CoordinatorLog.NodeRequestFailed(logger, host, port, exception.Message);
             return new BlockTransferResult(
                 ProtocolResponse.Error(ProtocolResultCode.InternalError, exception.Message),
                 null);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            CoordinatorLog.NodeRequestFailed(logger, node.Host, node.TcpPort, "The request timed out.");
+            CoordinatorLog.NodeRequestFailed(logger, host, port, "The node request timed out.");
             return new BlockTransferResult(
                 ProtocolResponse.Error(ProtocolResultCode.InternalError, "The node request timed out."),
                 null);

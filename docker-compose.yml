@@ -66,21 +66,8 @@ services:
       - coordinator
     restart: unless-stopped
 
-  cli:
-    build:
-      context: .
-      dockerfile: src/MiniVault.Cli/Dockerfile
-    environment:
-      MINIVAULT_COORDINATOR: http://coordinator:8080
-      MINIVAULT_SESSION: /state/session.json
-    volumes:
-      - cli-state:/state
-      - ./demo:/demo
-    profiles: ["cli"]
-
 volumes:
   coordinator-data:
   node1-data:
   node2-data:
   node3-data:
-  cli-state:

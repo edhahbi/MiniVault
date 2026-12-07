@@ -1,10 +1,19 @@
 @inject NavigationManager Navigation
 
 @code {
+    [Parameter]
+    public AuthenticationState? AuthenticationState { get; set; }
+
     protected override void OnInitialized()
     {
+        if (AuthenticationState?.User.Identity?.IsAuthenticated == true)
+        {
+            Navigation.NavigateTo("/access-denied", forceLoad: true);
+            return;
+        }
+
         var returnUrl = Navigation.ToBaseRelativePath(Navigation.Uri);
-        var target = string.IsNullOrWhiteSpace(returnUrl) ? "/" : "/" + returnUrl;
+        var target = string.IsNullOrWhiteSpace(returnUrl) ? "/admin" : "/" + returnUrl;
         Navigation.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(target)}", forceLoad: true);
     }
 }

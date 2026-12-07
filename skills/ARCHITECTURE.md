@@ -35,7 +35,7 @@ This is intentional. The primary demonstration is data replication and self-heal
 
 - One Coordinator instance.
 - Multiple independently running Storage Nodes.
-- A CLI client for demonstration and testing.
+- A browser-based user vault and an admin dashboard.
 - An HTTP API for metadata and control operations.
 - TCP sockets for block transfers.
 - Fixed-size file block splitting.
@@ -56,7 +56,7 @@ This is intentional. The primary demonstration is data replication and self-heal
 - Versioning, snapshots, and public sharing.
 - Advanced load balancing and rack-aware placement.
 - General distributed transactions.
-- A full web interface.
+- Native desktop or mobile clients.
 
 ---
 
@@ -65,24 +65,24 @@ This is intentional. The primary demonstration is data replication and self-heal
 The system separates the **control plane** from the **data plane**.
 
 - **Control plane:** The Coordinator manages the file hierarchy, users, permissions, block metadata, and replica locations.
-- **Data plane:** Clients transfer file bytes directly to and from Storage Nodes over TCP. File contents never pass through the Coordinator.
+- **Data plane:** The Coordinator streams file bytes between the browser and Storage Nodes over TCP. Browsers never connect to node ports directly, and file contents are not persisted by the Coordinator.
 
 ```mermaid
 flowchart TB
-    C[Vault CLI / Client]
-    CO[Coordinator<br/>HTTP API + Metadata]
+    C[Browser / HTTP client]
+    CO[Coordinator<br/>HTTP API + Blazor + Metadata]
     DB[(Metadata Database)]
     R[Replication Manager]
     S1[Storage Node 1]
     S2[Storage Node 2]
     S3[Storage Node 3]
 
-    C -->|HTTP: metadata, allocation, lookup| CO
+    C -->|HTTP: metadata, upload, download| CO
     CO <--> DB
     CO --> R
-    C <-->|TCP: upload/download blocks| S1
-    C <-->|TCP: upload/download blocks| S2
-    C <-->|TCP: upload/download blocks| S3
+    CO <-->|TCP: put/get blocks| S1
+    CO <-->|TCP: put/get blocks| S2
+    CO <-->|TCP: put/get blocks| S3
     S1 <-->|TCP: repair copy| S2
     S1 <-->|TCP: repair copy| S3
     S2 <-->|TCP: repair copy| S3
@@ -166,23 +166,16 @@ data/
 
 A block is identified by a globally unique `BlockId`. Its physical filename is derived from that identifier, not from the user's original filename.
 
-### 4.4 CLI Client
+### 4.4 Web Client and HTTP API
 
-The CLI is the first official client. It makes it possible to test the system without building a graphical interface.
+The Coordinator hosts the first official client: a Blazor Web App with a user vault and an admin
+dashboard. Users register, browse folders, create folders, upload, download and delete files from
+the browser.
 
-Minimum commands:
-
-```text
-vault login
-vault mkdir /documents
-vault ls /
-vault upload ./report.pdf /documents/report.pdf
-vault download /documents/report.pdf ./report-downloaded.pdf
-vault delete /documents/report.pdf
-vault status
-```
-
-The CLI uses HTTP for control operations and TCP for block transfers.
+The browser uses cookie-authenticated HTTP endpoints. The Coordinator exposes JWT-authenticated
+`/api` routes for automation and tests. Uploads stream the request body to the Coordinator, which
+spools it briefly, plans the blocks, writes them to the assigned nodes over TCP and completes the
+upload. Downloads stream verified blocks from replicas back to the response.
 
 ---
 
@@ -391,43 +384,43 @@ The protocol must let clients distinguish an application-level error from an une
 
 ### 8.1 File Upload
 
-The Coordinator does not relay file data.
+The Coordinator spools the request body only long enough to hash and split it, then relays each block to the assigned nodes.
 
 ```mermaid
 sequenceDiagram
-    participant Client
+    participant Browser
     participant Coordinator
     participant NodeA as Storage Node A
     participant NodeB as Storage Node B
     participant DB as Metadata DB
 
-    Client->>Coordinator: POST upload/initiate (path, size)
-    Coordinator->>DB: Create FileEntry + UploadOperation
-    Coordinator->>Coordinator: Create block metadata and select nodes
-    Coordinator-->>Client: UploadPlan (BlockIds + destinations)
+    Browser->>Coordinator: PUT /api/files/upload (body)
+    Coordinator->>Coordinator: Spool, hash and split into blocks
+    Coordinator->>DB: Create FileEntry + UploadOperation + block metadata
+    Coordinator->>Coordinator: Select replicas
+    Coordinator->>DB: Persist the upload plan
 
     loop For each block
-        Client->>NodeA: PUT_BLOCK (bytes, checksum)
-        NodeA-->>Client: ACK
-        Client->>NodeB: PUT_BLOCK (bytes, checksum)
-        NodeB-->>Client: ACK
+        Coordinator->>NodeA: PUT_BLOCK (bytes, checksum)
+        NodeA-->>Coordinator: ACK
+        Coordinator->>NodeB: PUT_BLOCK (bytes, checksum)
+        NodeB-->>Coordinator: ACK
     end
 
-    Client->>Coordinator: POST upload/complete
     Coordinator->>DB: Verify ACKs and record replicas
     Coordinator->>DB: Mark file Available
-    Coordinator-->>Client: Upload completed
+    Coordinator-->>Browser: File metadata
 ```
 
 Detailed steps:
 
-1. The client requests an upload plan using the destination path and file size.
-2. The Coordinator checks permissions, creates an `Uploading` file entry, and calculates the number of blocks.
-3. The Coordinator selects destinations and returns a plan containing each `BlockId`, expected size, and Storage Node endpoint.
-4. The client splits the file and calculates the SHA-256 checksum of each block.
-5. The client sends each block to every assigned destination over TCP.
+1. The browser streams the file to `PUT /api/files/upload?path=`.
+2. The Coordinator spools the body to a temporary file while computing the whole-file SHA-256, then validates the path and size.
+3. The Coordinator creates an `Uploading` file entry, calculates the number of blocks, selects destinations and persists the plan.
+4. The Coordinator reads each block from the temporary file and verifies its SHA-256 checksum.
+5. The Coordinator sends each block to every assigned destination over TCP.
 6. A Storage Node responds with `OK` only after the block has been persisted and its checksum validated.
-7. The client submits the received acknowledgements to the Coordinator.
+7. The Coordinator submits the received acknowledgements to itself through `upload/complete`.
 8. The Coordinator verifies that every block has the required number of replicas, then marks the file `Available`.
 
 **Consistency rule:** a file must not become available until all required replicas have been acknowledged. If an upload partially fails, the file remains `Uploading` or becomes `Failed`; incomplete data can be cleaned up by a maintenance task.
@@ -436,12 +429,12 @@ For the MVP, the entire upload may fail if any required replica cannot be create
 
 ### 8.2 File Download
 
-1. The client requests the file's `download-plan` from the Coordinator.
-2. The Coordinator checks permissions and returns the ordered block list and known replica locations.
-3. For each block, the client tries a `Healthy` replica.
-4. If the connection fails or the checksum is invalid, the client tries another replica.
-5. The client assembles the blocks in index order.
-6. The client verifies the complete file checksum.
+1. The browser requests `GET /api/files/{id}/content`.
+2. The Coordinator checks permissions and resolves the ordered block list and known replica locations.
+3. For each block, the Coordinator tries a `Healthy` replica.
+4. If the connection fails or the checksum is invalid, the Coordinator tries another replica.
+5. The Coordinator streams the blocks to the response in index order.
+6. The Coordinator verifies the complete file checksum against the stored metadata.
 
 A download must not depend on a single Storage Node when multiple healthy replicas exist.
 
@@ -596,6 +589,9 @@ MiniVault.sln
 │   │   │   ├── Downloads/
 │   │   │   ├── Replication/
 │   │   │   └── NodeMonitoring/
+│   │   ├── Components/
+│   │   │   ├── Layout/
+│   │   │   └── Pages/
 │   │   ├── Domain/
 │   │   │   ├── Files/
 │   │   │   ├── Blocks/
@@ -611,14 +607,10 @@ MiniVault.sln
 │   │   ├── Heartbeat/
 │   │   └── Configuration/
 │   │
-│   ├── MiniVault.Protocol/
-│   │   ├── Tcp/
-│   │   ├── Messages/
-│   │   └── Serialization/
-│   │
-│   └── MiniVault.Cli/
-│       ├── Commands/
-│       └── Services/
+│   └── MiniVault.Protocol/
+│       ├── Tcp/
+│       ├── Messages/
+│       └── Serialization/
 │
 └── tests/
     ├── MiniVault.UnitTests/
@@ -628,10 +620,9 @@ MiniVault.sln
 
 ### Project responsibilities
 
-- `MiniVault.Coordinator`: API, business rules, persistence, and orchestration.
+- `MiniVault.Coordinator`: API, web app, business rules, persistence, and orchestration.
 - `MiniVault.StorageNode`: local block storage and TCP server.
 - `MiniVault.Protocol`: shared protocol types and serialization. It must not contain Coordinator business logic.
-- `MiniVault.Cli`: demonstration client.
 - `MiniVault.*Tests`: unit, integration, and multi-process cluster tests.
 
 Do not create a project or abstraction for every class. This structure is a starting point, not a reason to multiply layers unnecessarily.
@@ -816,7 +807,7 @@ Build the system in executable increments. Do not start self-healing before basi
 1. **Single Coordinator:** A deliberate simplification that avoids consensus and keeps the project achievable. It is a control-plane single point of failure.
 2. **SQLite initially:** Suitable for a local MVP. PostgreSQL can be adopted later without changing the domain model.
 3. **Full block replication:** Every block is copied in full to multiple nodes. There is no erasure coding.
-4. **Client-orchestrated upload:** The client sends each block to every assigned destination. This prevents file data from passing through the Coordinator.
+4. **Coordinator-mediated upload:** The browser uploads to the Coordinator, which streams each block to every assigned destination. This keeps node ports private and lets the web app reuse cookie authentication, at the cost of routing upload and download bandwidth through the Coordinator.
 5. **Node-to-node repair:** Repair traffic does not pass through the Coordinator.
 6. **Heartbeat timeouts:** A network partition can look like a machine failure. `Suspect` and `Offline` states make this uncertainty explicit.
 7. **No absolute durability guarantee:** A replication factor of two protects against one node failure under the expected conditions, not simultaneous loss of every copy.
@@ -826,7 +817,7 @@ Build the system in executable increments. Do not start self-healing before basi
 
 ## 18. MVP Definition of Done
 
-The MVP is complete when the following workflow can be demonstrated from the CLI:
+The MVP is complete when the following workflow can be demonstrated from the web interface:
 
 - Create an account and a directory hierarchy.
 - Upload a file split into blocks.
@@ -837,4 +828,4 @@ The MVP is complete when the following workflow can be demonstrated from the CLI
 - Automatically replicate the affected blocks to another node.
 - Download the file again and verify that it is identical to the original.
 
-**Highest priority:** Make this workflow work reliably with three Storage Nodes before adding a graphical interface, optimizations, or more advanced distributed-systems mechanisms.
+**Highest priority:** Keep this workflow reliable with three Storage Nodes before adding optimizations or more advanced distributed-systems mechanisms.

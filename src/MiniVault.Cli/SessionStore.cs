@@ -2,9 +2,6 @@ using System.Text.Json;
 
 namespace MiniVault.Cli;
 
-/// <summary>A persisted Coordinator session.</summary>
-public sealed record Session(string Server, string AccessToken, DateTimeOffset ExpiresAt, string Username);
-
 /// <summary>Stores the session under <c>~/.minivault/session.json</c> by default.</summary>
 public sealed class SessionStore
 {

@@ -1,4 +1,3 @@
-using MiniVault.Cli;
 using MiniVault.Protocol.Contracts;
 using MiniVault.TestSupport;
 
@@ -12,7 +11,7 @@ public sealed class SelfHealingTests(MiniVaultClusterFixture fixture)
     {
         using var api = await fixture.CreateUserAsync("heal");
         var content = TestData.Create(200_000);
-        var file = await fixture.UploadAsync(api, content, "/heal.bin");
+        var file = await MiniVaultClusterFixture.UploadAsync(api, content, "/heal.bin");
 
         var blocks = file.Blocks!;
         Assert.Equal(4, blocks.Count);
@@ -49,7 +48,7 @@ public sealed class SelfHealingTests(MiniVaultClusterFixture fixture)
             metrics.RecentRepairs,
             repair => Assert.Equal(RepairStatus.Completed, repair.Status));
 
-        var downloaded = await fixture.DownloadAsync(api, "/heal.bin");
+        var downloaded = await MiniVaultClusterFixture.DownloadAsync(api, "/heal.bin");
         Assert.Equal(content, downloaded);
     }
 }

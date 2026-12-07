@@ -1,4 +1,4 @@
 namespace MiniVault.Cli;
 
-/// <summary>An expected command failure that should be printed without a stack trace.</summary>
+/// <summary>An expected failure that should be printed without a stack trace.</summary>
 public sealed class CliException(string message) : Exception(message);

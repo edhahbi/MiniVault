@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# End-to-end MiniVault demo: one Coordinator, three Storage Nodes, one CLI client.
+# End-to-end MiniVault demo: one Coordinator, three Storage Nodes, HTTP API clients.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${MINIVAULT_DEMO_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/minivault-demo.XXXXXX")}"
 COORDINATOR_URL="${MINIVAULT_DEMO_URL:-http://127.0.0.1:5099}"
 CLUSTER_SECRET="${MINIVAULT_CLUSTER_SECRET:-minivault-dev-cluster-secret}"
-
-export MINIVAULT_COORDINATOR="$COORDINATOR_URL"
-export MINIVAULT_SESSION="$WORK/session.json"
 
 PIDS=()
 
@@ -40,6 +37,14 @@ wait_for_http() {
   done
   echo "Timed out waiting for $name at $url" >&2
   return 1
+}
+
+api() {
+  local method="$1" path="$2" token="${3:-}" body="${4:-}"
+  local args=(-fsS -X "$method" "$COORDINATOR_URL$path")
+  [[ -n "$token" ]] && args+=(-H "Authorization: Bearer $token")
+  [[ -n "$body" ]] && args+=(-H "Content-Type: application/json" -d "$body")
+  curl "${args[@]}"
 }
 
 echo "== Building MiniVault =="
@@ -85,42 +90,65 @@ start_node 3 7103
 
 echo "== Registering demo user =="
 username="demo$(date +%s)"
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- \
-  register --username "$username" --password "demo-password-123" \
-  --server "$COORDINATOR_URL"
+auth_json="$(api POST /api/auth/register "" \
+  "{\"username\":\"$username\",\"password\":\"demo-password-123\"}")"
+token="$(grep -o '"accessToken":"[^"]*"' <<<"$auth_json" | head -1 | cut -d'"' -f4)"
+if [[ -z "$token" ]]; then
+  echo "Registration did not return an access token: $auth_json" >&2
+  exit 1
+fi
+echo "   Registered $username."
 
 echo "== Waiting for all three nodes to become healthy =="
+status_json=""
 for ((attempt = 0; attempt < 120; attempt++)); do
-  if dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- status 2>/dev/null \
-    | grep -q "3 healthy"; then
+  status_json="$(api GET /api/cluster/summary "$token")"
+  if [[ "$(grep -o '"nodesHealthy":[0-9]*' <<<"$status_json" | cut -d: -f2)" == "3" ]]; then
     break
   fi
   sleep 0.5
 done
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- status
+echo "   $status_json"
 
 echo "== Creating directories =="
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- mkdir /documents
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- mkdir /documents/reports
+api POST /api/directories "$token" '{"path":"/documents"}' > /dev/null
+api POST /api/directories "$token" '{"path":"/documents/reports"}' > /dev/null
+echo "   Created /documents/reports."
 
 echo "== Uploading a 9 MiB file (three 4 MiB blocks, two replicas each) =="
 head -c 9437184 /dev/urandom > "$WORK/report.bin"
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- \
-  upload "$WORK/report.bin" /documents/reports/report.bin
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- ls /documents/reports
+upload_json="$(curl -fsS -X PUT \
+  "$COORDINATOR_URL/api/files/upload?path=%2Fdocuments%2Freports%2Freport.bin" \
+  -H "Authorization: Bearer $token" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @"$WORK/report.bin")"
+file_id="$(grep -o '"id":"[^"]*"' <<<"$upload_json" | head -1 | cut -d'"' -f4)"
+if [[ -z "$file_id" ]]; then
+  echo "Upload did not return a file id: $upload_json" >&2
+  exit 1
+fi
+echo "   Uploaded report.bin ($file_id)."
 
+directory_json="$(api GET "/api/directories/by-path?path=%2Fdocuments%2Freports" "$token")"
+directory_id="$(grep -o '"id":"[^"]*"' <<<"$directory_json" | head -1 | cut -d'"' -f4)"
+echo "   Listing /documents/reports:"
+api GET "/api/directories/$directory_id/children" "$token"
+
+echo
 echo "== Downloading and verifying content =="
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- \
-  download /documents/reports/report.bin "$WORK/report-downloaded.bin"
+curl -fsS -H "Authorization: Bearer $token" \
+  "$COORDINATOR_URL/api/files/$file_id/content" \
+  -o "$WORK/report-downloaded.bin"
 cmp "$WORK/report.bin" "$WORK/report-downloaded.bin"
 echo "   Contents match."
 
 echo "== Deleting the file and waiting for replica cleanup =="
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- delete /documents/reports/report.bin
+api DELETE "/api/files/$file_id" "$token"
 sleep 6
-dotnet run --project "$ROOT/src/MiniVault.Cli" --no-build -- status
-
+api GET /api/cluster/summary "$token"
 echo
+
 echo "Demo complete."
-echo "Dashboard: $COORDINATOR_URL/login  (admin / minivault-admin)"
+echo "User vault: $COORDINATOR_URL/vault"
+echo "Admin console: $COORDINATOR_URL/admin  (admin / minivault-admin)"
 echo "Workspace: $WORK"

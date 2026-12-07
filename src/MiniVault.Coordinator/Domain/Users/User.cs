@@ -1,5 +1,3 @@
-using MiniVault.Protocol.Contracts;
-
 namespace MiniVault.Coordinator.Domain.Users;
 
 public sealed class User

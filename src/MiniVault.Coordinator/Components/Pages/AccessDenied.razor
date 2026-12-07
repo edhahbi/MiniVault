@@ -1,0 +1,28 @@
+@page "/access-denied"
+@attribute [AllowAnonymous]
+@layout LoginLayout
+
+<PageTitle>Access denied · MiniVault</PageTitle>
+
+<div class="login-card">
+    <div class="login-brand">
+        <div class="brand-mark brand-mark-lg">
+            <i data-lucide="shield-x"></i>
+        </div>
+        <h1>Access denied</h1>
+        <p>The admin console is limited to administrators.</p>
+    </div>
+
+    <div class="d-flex flex-column gap-2">
+        <a class="btn btn-primary w-100 d-inline-flex align-items-center justify-content-center gap-2" href="/admin">
+            <i data-lucide="folder-open"></i>
+            Go to my files
+        </a>
+        <form method="post" action="/auth/logout" class="m-0">
+            <button class="btn btn-outline-secondary w-100 d-inline-flex align-items-center justify-content-center gap-2" type="submit">
+                <i data-lucide="log-out"></i>
+                Sign out
+            </button>
+        </form>
+    </div>
+</div>
