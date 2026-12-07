@@ -65,24 +65,32 @@ traffic flows directly between nodes.
 
 Requires Docker with Compose v2.
 
+Secrets are read from a `.env` file in the repository root (gitignored). The Compose files have
+no built-in defaults, so create it before the first start:
+
+```bash
+cat > .env <<'EOF'
+MINIVAULT_ADMIN_PASSWORD=change-me
+MINIVAULT_JWT_SIGNING_KEY=change-me-to-a-random-key-with-at-least-32-characters
+MINIVAULT_CLUSTER_SECRET=change-me-to-a-random-cluster-secret
+MINIVAULT_MONITORING_TOKEN=change-me-to-a-random-monitoring-token
+EOF
+```
+
+Then start:
+
 ```bash
 docker compose up -d --build
 ```
 
 Then open:
 
-- **Admin console:** <http://localhost:8080/admin> — the default Compose admin is
-  `admin` / `minivault-admin`.
+- **Admin console:** <http://localhost:8080/admin> — `admin` / the value of
+  `MINIVAULT_ADMIN_PASSWORD`.
 - **Create an account:** <http://localhost:8080/register>.
 
-Override the development defaults with environment variables:
-
-```bash
-MINIVAULT_ADMIN_PASSWORD='change-me' \
-MINIVAULT_JWT_SIGNING_KEY='a-random-signing-key-at-least-32-chars' \
-MINIVAULT_CLUSTER_SECRET='a-random-cluster-secret' \
-docker compose up -d --build
-```
+The monitoring overlay additionally requires the `MINIVAULT_SMTP_*` values and optionally
+`MINIVAULT_GRAFANA_PASSWORD` in the same `.env` — see `monitoring/README.md`.
 
 Stop and remove the cluster with:
 
@@ -113,7 +121,7 @@ Then open:
 - **Prometheus:** <http://127.0.0.1:9090> — targets, metrics and query UI.
 - **Alerts:** Grafana → **Alerting → Alert rules** (folder *MiniVault*) — seven provisioned
   rules covering unreachable targets, disk, memory and CPU load. For email delivery, put your
-  SMTP credentials in `.env` (see `.env.example`) and add a recipient under
+  SMTP credentials in `.env` and add a recipient under
   **Alerting → Contact points** — details in `monitoring/README.md`.
 
 The overlay only adds services — the Coordinator and Storage Nodes are unchanged — and works

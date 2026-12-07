@@ -44,12 +44,17 @@ services:
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/minivault.json
       # Email alerts: fill MINIVAULT_SMTP_USER / MINIVAULT_SMTP_PASSWORD in .env and set
       # MINIVAULT_SMTP_ENABLED=true (see monitoring/README.md). Gmail needs an App Password.
-      GF_SMTP_ENABLED: ${MINIVAULT_SMTP_ENABLED:-false}
+      GF_SMTP_ENABLED: ${MINIVAULT_SMTP_ENABLED}
       GF_SMTP_HOST: smtp.gmail.com:587
-      GF_SMTP_USER: ${MINIVAULT_SMTP_USER:-}
-      GF_SMTP_PASSWORD: ${MINIVAULT_SMTP_PASSWORD:-}
-      GF_SMTP_FROM_ADDRESS: ${MINIVAULT_SMTP_USER:-}
+      GF_SMTP_USER: ${MINIVAULT_SMTP_USER}
+      GF_SMTP_PASSWORD: ${MINIVAULT_SMTP_PASSWORD}
+      GF_SMTP_FROM_ADDRESS: ${MINIVAULT_SMTP_USER}
       GF_SMTP_FROM_NAME: MiniVault Alerts
+      # Port 587 negotiates STARTTLS opportunistically and smtp.gmail.com presents a valid
+      # certificate, so both values are safe defaults. Only set SKIP_VERIFY=true for an
+      # internal relay with a self-signed certificate — it disables certificate validation.
+      GF_SMTP_STARTTLS_POLICY: ${MINIVAULT_SMTP_STARTTLS_POLICY:-OpportunisticStartTLS}
+      GF_SMTP_SKIP_VERIFY: ${MINIVAULT_SMTP_SKIP_VERIFY:-false}
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana-data:/var/lib/grafana

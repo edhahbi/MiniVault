@@ -23,6 +23,10 @@ From the repository root — the application and the monitoring stack in one com
 docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml up -d
 ```
 
+Both Compose files read a `.env` file from the repository root and require it — secrets and
+the `MINIVAULT_SMTP_*` values have no built-in defaults. Create it before the first start
+(application secrets in the root `README.md`, SMTP values in *Alert delivery* below).
+
 The overlay only **adds** services; it does not change the Coordinator or Storage Nodes. It works
 whether the application was started with the plain `docker-compose.yml` or with the overlay,
 because the monitoring containers join both their own `monitoring` network and the application's
@@ -91,16 +95,19 @@ docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml
 By default firing rules are visible in Grafana (**Alerting → Alert rules** and
 **Alerting → Alert instances**). To deliver them by email:
 
-1. **Configure SMTP.** Copy `.env.example` to `.env` in the repository root and fill in your
-   Gmail address and an [App Password](https://myaccount.google.com/apppasswords) (requires
+1. **Configure SMTP.** Add these to the `.env` file in the repository root (the same file that
+   holds the application secrets) and fill in your Gmail
+   address and an [App Password](https://myaccount.google.com/apppasswords) (requires
    2-step verification; a normal password is rejected by Gmail):
 
    ```bash
-   cp .env.example .env
-   # then edit .env:
-   #   MINIVAULT_SMTP_ENABLED=true
-   #   MINIVAULT_SMTP_USER=you@gmail.com
-   #   MINIVAULT_SMTP_PASSWORD=xxxx xxxx xxxx xxxx
+   # .env in the repository root — Docker Compose reads it automatically
+   MINIVAULT_SMTP_ENABLED=true
+   MINIVAULT_SMTP_USER=you@gmail.com
+   MINIVAULT_SMTP_PASSWORD=xxxx xxxx xxxx xxxx
+   # optional transport overrides (defaults shown):
+   # MINIVAULT_SMTP_STARTTLS_POLICY=OpportunisticStartTLS
+   # MINIVAULT_SMTP_SKIP_VERIFY=false
    ```
 
    Restart Grafana so it picks up the environment:
@@ -111,7 +118,9 @@ By default firing rules are visible in Grafana (**Alerting → Alert rules** and
 
    The SMTP settings live on the `grafana` service in
    `monitoring/docker-compose.monitoring.yml` (`GF_SMTP_*`, host `smtp.gmail.com:587`).
-   Never put the password anywhere except `.env` — it is gitignored.
+   STARTTLS policy defaults to `OpportunisticStartTLS` and certificate verification stays
+   on — only set `MINIVAULT_SMTP_SKIP_VERIFY=true` for an internal relay with a self-signed
+   certificate. Never put the password anywhere except `.env` — it is gitignored.
 
 2. **Add the recipient.** In Grafana go to **Alerting → Contact points**, edit the built-in
    `grafana-default-email` (or create a new *Email* contact point), enter the address, click

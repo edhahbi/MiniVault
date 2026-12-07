@@ -2,7 +2,7 @@ name: minivault
 
 x-node-environment: &node-environment
   Node__CoordinatorUrl: http://coordinator:8080
-  Node__ClusterSecret: ${MINIVAULT_CLUSTER_SECRET:-minivault-compose-cluster-secret}
+  Node__ClusterSecret: ${MINIVAULT_CLUSTER_SECRET}
   Node__TcpPort: "7001"
   Node__DataDirectory: /data
   Node__HeartbeatIntervalSeconds: "2"
@@ -15,10 +15,10 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__Default: Data Source=/data/minivault.db
-      Cluster__SharedSecret: ${MINIVAULT_CLUSTER_SECRET:-minivault-compose-cluster-secret}
-      Jwt__SigningKey: ${MINIVAULT_JWT_SIGNING_KEY:-minivault-compose-signing-key-0123456789abcdef}
-      Admin__Password: ${MINIVAULT_ADMIN_PASSWORD:-minivault-admin}
-      Monitoring__HealthToken: ${MINIVAULT_MONITORING_TOKEN:-minivault-monitoring-token}
+      Cluster__SharedSecret: ${MINIVAULT_CLUSTER_SECRET}
+      Jwt__SigningKey: ${MINIVAULT_JWT_SIGNING_KEY}
+      Admin__Password: ${MINIVAULT_ADMIN_PASSWORD}
+      Monitoring__HealthToken: ${MINIVAULT_MONITORING_TOKEN}
     ports:
       - "8080:8080"
     volumes:
