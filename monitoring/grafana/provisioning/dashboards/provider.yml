@@ -1,0 +1,14 @@
+# File-based dashboard provisioning: every JSON file next to this provider is
+# loaded into Grafana under the "MiniVault" folder.
+apiVersion: 1
+
+providers:
+  - name: MiniVault
+    orgId: 1
+    folder: MiniVault
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

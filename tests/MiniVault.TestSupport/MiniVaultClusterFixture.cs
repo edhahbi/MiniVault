@@ -35,6 +35,7 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
 {
     public const string SharedSecret = "integration-test-cluster-secret";
     public const string AdminPassword = "integration-admin-password";
+    public const string HealthToken = "integration-test-health-token";
     public const int BlockSizeBytes = 64 * 1024;
 
     private readonly List<NodeHandle> nodes = [];
@@ -79,6 +80,7 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
             ["Jwt:AccessTokenMinutes"] = "60",
             ["Admin:Username"] = "admin",
             ["Admin:Password"] = AdminPassword,
+            ["Monitoring:HealthToken"] = HealthToken,
             ["RateLimiting:AuthPermitLimit"] = "1000",
         };
 

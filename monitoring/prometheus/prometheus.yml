@@ -1,0 +1,64 @@
+# Prometheus configuration for the MiniVault monitoring overlay.
+# Paths are container paths; they are mounted by monitoring/docker-compose.monitoring.yml.
+# Alert rules are evaluated by Grafana's built-in alerting (see
+# monitoring/grafana/provisioning/alerting/), so Prometheus only scrapes here.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets:
+          - localhost:9090
+
+  - job_name: blackbox
+    static_configs:
+      - targets:
+          - blackbox-exporter:9115
+
+  - job_name: node
+    static_configs:
+      - targets:
+          - node-exporter:9100
+
+  - job_name: cadvisor
+    static_configs:
+      - targets:
+          - cadvisor:8080
+
+  # MiniVault application health: the Coordinator's anonymous liveness endpoint,
+  # probed through the blackbox exporter.
+  - job_name: minivault-coordinator
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - http://coordinator:8080/health/live
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Storage Node availability: the block-protocol TCP port of every node.
+  - job_name: minivault-nodes
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets:
+          - node1:7001
+          - node2:7001
+          - node3:7001
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115

@@ -1,0 +1,115 @@
+# Monitoring overlay for the MiniVault application stack.
+#
+#   docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml up -d
+#
+# Relative paths resolve against the project directory (the folder holding docker-compose.yml),
+# so run the command from the repository root.
+#
+# Services added: Prometheus (metrics + scrape targets), Grafana (dashboards and alert rules),
+# node-exporter (host metrics), cAdvisor (container metrics) and blackbox-exporter (liveness
+# probes against MiniVault itself). Alert rules are evaluated by Grafana's built-in alerting;
+# there is no separate Alertmanager container.
+#
+# The application services are NOT modified: the monitoring containers sit on their own
+# `monitoring` network and also join the application's `default` network, so the blackbox
+# probes reach the Coordinator and Storage Nodes even when the application was started
+# with the plain docker-compose.yml.
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - default
+      - monitoring
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${MINIVAULT_GRAFANA_PASSWORD:-minivault-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/minivault.json
+      # Email alerts: fill MINIVAULT_SMTP_USER / MINIVAULT_SMTP_PASSWORD in .env and set
+      # MINIVAULT_SMTP_ENABLED=true (see monitoring/README.md). Gmail needs an App Password.
+      GF_SMTP_ENABLED: ${MINIVAULT_SMTP_ENABLED:-false}
+      GF_SMTP_HOST: smtp.gmail.com:587
+      GF_SMTP_USER: ${MINIVAULT_SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${MINIVAULT_SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${MINIVAULT_SMTP_USER:-}
+      GF_SMTP_FROM_NAME: MiniVault Alerts
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - default
+      - monitoring
+    restart: unless-stopped
+
+  # Host metrics (CPU, memory, disk, disk I/O, network) of the machine running Docker.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - default
+      - monitoring
+    restart: unless-stopped
+
+  # Per-container metrics for the Coordinator, Storage Nodes and the monitoring stack itself.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    networks:
+      - default
+      - monitoring
+    restart: unless-stopped
+
+  # Probes MiniVault's /health/live endpoint and the Storage Node TCP ports.
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    volumes:
+      - ./monitoring/blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    networks:
+      - default
+      - monitoring
+    restart: unless-stopped
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  prometheus-data:
+  grafana-data:

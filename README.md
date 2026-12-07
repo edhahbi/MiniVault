@@ -59,7 +59,7 @@ traffic flows directly between nodes.
 | `tests/MiniVault.TestSupport` | Shared in-process cluster fixture and HTTP test client |
 | `scripts/demo.sh` | End-to-end local demo over the HTTP API |
 | `docker-compose.yml` | Coordinator and three Storage Nodes |
-| `minivault-monitoring/` | Self-hosted monitoring stack (Prometheus, Loki, Grafana, Alloy) |
+| `monitoring/` | Prometheus, Grafana and blackbox monitoring overlay |
 
 ## Quick start with Docker Compose
 
@@ -95,67 +95,37 @@ docker compose down -v
 
 ## Monitoring
 
-MiniVault ships a small self-hosted monitoring stack for the Coordinator and Storage Nodes:
-**Prometheus** stores metrics, **Loki** stores logs, **Grafana** provides dashboards and alerting,
-and a **Grafana Alloy** collector agent runs on each monitored Linux machine.
-
-The monitoring stack is its own Compose project:
+MiniVault ships a small self-hosted monitoring stack as an overlay on the application Compose
+file: **Prometheus** collects metrics, **Grafana** renders dashboards and evaluates the alert
+rules with its built-in alerting, and the **blackbox exporter** probes MiniVault's health
+endpoints and Storage Node TCP ports. `node-exporter` and `cAdvisor` supply host and container
+metrics.
 
 ```bash
-cd minivault-monitoring
-cp .env.example .env   # then set GRAFANA_ADMIN_PASSWORD
-docker compose up -d
+docker compose -f docker-compose.yml -f monitoring/docker-compose.monitoring.yml up -d
 ```
 
 Then open:
 
-- Grafana: <http://localhost:3000> — admin / password from `.env`
-- Prometheus: <http://localhost:9090>
-- Loki readiness: <http://localhost:3100/ready>
+- **Grafana:** <http://127.0.0.1:3000> — `admin` / `minivault-grafana` (override with
+  `MINIVAULT_GRAFANA_PASSWORD`). The Prometheus data source and the *MiniVault Health*
+  dashboard are provisioned automatically.
+- **Prometheus:** <http://127.0.0.1:9090> — targets, metrics and query UI.
+- **Alerts:** Grafana → **Alerting → Alert rules** (folder *MiniVault*) — seven provisioned
+  rules covering unreachable targets, disk, memory and CPU load. For email delivery, put your
+  SMTP credentials in `.env` (see `.env.example`) and add a recipient under
+  **Alerting → Contact points** — details in `monitoring/README.md`.
 
-Prometheus runs with `--web.enable-remote-write-receiver` so Alloy agents can push host metrics to
-it. Loki keeps logs for seven days (compactor-managed retention). Grafana is provisioned with the
-Prometheus and Loki data sources automatically, plus the MiniVault host metrics dashboard from
-`minivault-monitoring/grafana/provisioning/dashboards/`.
+The overlay only adds services — the Coordinator and Storage Nodes are unchanged — and works
+whether the application was started with the plain `docker-compose.yml` or with the overlay.
+Prometheus keeps 15 days of metrics; Grafana raises an alert when a target or Storage Node port
+goes unreachable, disk usage passes 90%/95%, memory runs low, or CPU load stays high. Stopping a
+Storage Node fires *Storage Node TCP port unreachable* while the Coordinator keeps repairing
+replicas. See `monitoring/README.md` for verification steps, alert delivery and security notes.
 
-### Collect host metrics and logs with Alloy
-
-Install Grafana Alloy as a native service on each monitored Linux machine (the Coordinator host and
-every Storage Node) and point it at the monitoring host:
-
-```bash
-sudo cp minivault-monitoring/alloy/config.alloy /etc/alloy/config.alloy
-sudo systemctl restart alloy
-sudo systemctl enable alloy
-```
-
-Replace `MONITORING_HOST` and `HOST_LABEL` in the Alloy config. Alloy pushes scraped host metrics
-via the Prometheus remote write receiver and forwards system and application logs to Loki. Keep the
-agents on a private network; do not expose ports 9090 / 3100 publicly.
-
-### Verify and alert
-
-- In Prometheus, check the `up` query, then verify host metrics such as
-  `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`, `node_filesystem_size_bytes`,
-  `node_disk_read_bytes_total` and `node_network_receive_bytes_total`.
-- In Grafana **Explore**, query Loki with `{job="minivault"}` for application logs or
-  `{job="system"}` for syslog/auth logs, and filter with `|= "error"`.
-
-Create a disk usage alert from the Prometheus data source, e.g. the `HostRootDiskUsageHigh` rule
-(based on `node_filesystem_avail_bytes` / `node_filesystem_size_bytes` for the root filesystem,
-firing above 90% with a 5m pending period and 1m evaluation interval).
-
-### Retention and limits
-
-- Prometheus: 15 days of metrics (`--storage.tsdb.retention.time=15d`).
-- Loki: 7 days of logs (`retention_period: 168h`).
-
-See `minivault-monitoring/` for the Compose file, Prometheus/Loki/Grafana configurations and the
-Alloy agent config.
-
-> The monitoring stack is a learning/MVP deployment, not a hardened production deployment. Keep the
-> monitoring network private; Loki and Prometheus do not provide a complete authentication boundary
-> by default.
+> The monitoring stack is a learning/MVP deployment, not a hardened production
+> deployment. The published ports bind to `127.0.0.1` only; keep the Docker network private and
+> replace the default Grafana password.
 
 ## Local development
 

@@ -1,0 +1,381 @@
+# Grafana-managed alert rules (Grafana's built-in alerting evaluates these against the
+# provisioned Prometheus data source). There is no separate Alertmanager container.
+#
+# Delivery: Grafana -> Alerting -> Contact points (add email/Slack/Telegram there) and
+# Alerting -> Notification policies to route by the severity labels used below.
+
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: MiniVault availability
+    folder: MiniVault
+    interval: 1m
+    rules:
+      - uid: minivault-scrape-target-down
+        title: Scrape target down
+        condition: B
+        for: 2m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: critical
+        annotations:
+          summary: "Scrape target {{ $labels.job }} ({{ $labels.instance }}) is down"
+          description: "Prometheus has failed to scrape {{ $labels.instance }} for more than 2 minutes."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: up
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{job}} {{instance}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+      - uid: minivault-coordinator-unhealthy
+        title: Coordinator liveness probe failing
+        condition: B
+        for: 2m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: critical
+        annotations:
+          summary: "Coordinator liveness probe is failing ({{ $labels.instance }})"
+          description: "The Coordinator /health/live endpoint has not answered successfully for 2 minutes."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: probe_success{job="minivault-coordinator"}
+              instant: true
+              intervalMs: 1000
+              legendFormat: coordinator
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+      - uid: minivault-storage-node-unreachable
+        title: Storage Node TCP port unreachable
+        condition: B
+        for: 2m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: critical
+        annotations:
+          summary: "Storage Node TCP port unreachable ({{ $labels.instance }})"
+          description: "The block-protocol port on {{ $labels.instance }} has not accepted a connection for 2 minutes."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 300
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: probe_success{job="minivault-nodes"}
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{instance}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [1]
+                    type: lt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+  - orgId: 1
+    name: MiniVault resources
+    folder: MiniVault
+    interval: 1m
+    rules:
+      - uid: minivault-high-disk-usage
+        title: Disk usage above 90%
+        condition: B
+        for: 10m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk usage above 90% on {{ $labels.instance }} {{ $labels.mountpoint }}"
+          description: "{{ $labels.mountpoint }} on {{ $labels.instance }} has less than 10% free space."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|squashfs"}
+                / node_filesystem_size_bytes{fstype!~"tmpfs|squashfs"})
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{instance}} {{mountpoint}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [90]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+      - uid: minivault-critical-disk-usage
+        title: Disk usage above 95%
+        condition: B
+        for: 10m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk usage above 95% on {{ $labels.instance }} {{ $labels.mountpoint }}"
+          description: "{{ $labels.mountpoint }} on {{ $labels.instance }} is nearly full."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                100 * (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|squashfs"}
+                / node_filesystem_size_bytes{fstype!~"tmpfs|squashfs"})
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{instance}} {{mountpoint}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [95]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+      - uid: minivault-high-memory-usage
+        title: Memory usage above 90%
+        condition: B
+        for: 10m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage above 90% on {{ $labels.instance }}"
+          description: "Less than 10% of RAM is available on {{ $labels.instance }}."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: 100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{instance}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [90]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold
+
+      - uid: minivault-high-cpu-load
+        title: Sustained CPU load above 2x core count
+        condition: B
+        for: 15m
+        noDataState: NoData
+        execErrState: Alerting
+        isPaused: false
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sustained CPU load on {{ $labels.instance }}"
+          description: "5-minute load average is more than 2x the CPU count for 15 minutes."
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 1200
+              to: 0
+            model:
+              datasource:
+                type: prometheus
+                uid: prometheus
+              editorMode: code
+              expr: >-
+                node_load5 / on(instance) group_left()
+                count by (instance) (node_cpu_seconds_total{mode="idle"})
+              instant: true
+              intervalMs: 1000
+              legendFormat: "{{instance}}"
+              maxDataPoints: 43200
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params: [2]
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params: [B, now-1m, now]
+                  reducer:
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              type: threshold

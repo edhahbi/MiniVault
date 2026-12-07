@@ -59,6 +59,34 @@ public sealed class AdminOptions
     public string Password { get; set; } = string.Empty;
 }
 
+/// <summary>Protects the aggregate health endpoint used by the monitoring stack.</summary>
+public sealed class MonitoringOptions
+{
+    public const string SectionName = "Monitoring";
+
+    public const string HealthTokenHeader = "X-MiniVault-Monitoring-Token";
+
+    /// <summary>
+    /// When empty, the health endpoint is anonymous and exposes aggregate counts only.
+    /// Set a shared secret on any deployment that is reachable beyond a private monitoring network.
+    /// </summary>
+    public string HealthToken { get; set; } = string.Empty;
+}
+
+public sealed class MonitoringOptionsValidator : IValidateOptions<MonitoringOptions>
+{
+    public ValidateOptionsResult Validate(string? name, MonitoringOptions options)
+    {
+        if (options.HealthToken.Length > 0 && options.HealthToken.Length < 16)
+        {
+            return ValidateOptionsResult.Fail(
+                "Monitoring:HealthToken must be at least 16 characters when configured.");
+        }
+
+        return ValidateOptionsResult.Success;
+    }
+}
+
 public sealed class ClusterOptionsValidator : IValidateOptions<ClusterOptions>
 {
     public ValidateOptionsResult Validate(string? name, ClusterOptions options)

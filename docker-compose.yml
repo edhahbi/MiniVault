@@ -18,6 +18,7 @@ services:
       Cluster__SharedSecret: ${MINIVAULT_CLUSTER_SECRET:-minivault-compose-cluster-secret}
       Jwt__SigningKey: ${MINIVAULT_JWT_SIGNING_KEY:-minivault-compose-signing-key-0123456789abcdef}
       Admin__Password: ${MINIVAULT_ADMIN_PASSWORD:-minivault-admin}
+      Monitoring__HealthToken: ${MINIVAULT_MONITORING_TOKEN:-minivault-monitoring-token}
     ports:
       - "8080:8080"
     volumes:

@@ -1,0 +1,31 @@
+# Blackbox exporter probe modules used by prometheus/prometheus.yml.
+modules:
+  # Coordinator /health/live (anonymous by design, see HealthEndpoints.cs).
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      follow_redirects: true
+
+  # To also probe /health/ready (which requires the monitoring token), add a module:
+  #
+  # http_ready:
+  #   prober: http
+  #   timeout: 5s
+  #   http:
+  #     preferred_ip_protocol: ip4
+  #     headers:
+  #       X-MiniVault-Monitoring-Token: minivault-monitoring-token
+  #     valid_status_codes: [200]
+  #
+  # then add a scrape target with `params: { module: [http_ready] }` pointing at
+  # http://coordinator:8080/health/ready. Keep the token in sync with
+  # MINIVAULT_MONITORING_TOKEN in docker-compose.yml.
+
+  # Storage Node block-protocol port.
+  tcp_connect:
+    prober: tcp
+    timeout: 5s
+    tcp:
+      preferred_ip_protocol: ip4

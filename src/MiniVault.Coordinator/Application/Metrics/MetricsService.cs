@@ -41,6 +41,38 @@ public sealed class MetricsService(
             lost);
     }
 
+    /// <summary>Returns the small set of aggregate values needed by external monitoring.</summary>
+    public async Task<ClusterHealthResponse> GetHealthAsync(
+        DateTimeOffset observedAt,
+        CancellationToken cancellationToken)
+    {
+        var status = await GetStatusAsync(cancellationToken);
+
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var activeRepairs = await db.RepairOperations.CountAsync(
+            r => r.Status == RepairStatus.Pending || r.Status == RepairStatus.Copying,
+            cancellationToken);
+
+        // Under-replication that is being repaired is normal, so it is reported as a
+        // count and handled by its own sustained trigger. "degraded" means the cluster
+        // cannot currently meet its replication factor or has lost data.
+        var state = status.NodesHealthy == 0
+            ? "unavailable"
+            : status.LostBlocks > 0 || status.NodesHealthy < clusterOptions.Value.ReplicationFactor
+                ? "degraded"
+                : "ok";
+
+        return new ClusterHealthResponse(
+            state,
+            status.NodesHealthy,
+            status.NodesSuspect,
+            status.NodesOffline,
+            status.UnderReplicatedBlocks,
+            status.LostBlocks,
+            activeRepairs,
+            observedAt);
+    }
+
     public async Task<IReadOnlyList<ClusterNodeResponse>> GetNodesAsync(CancellationToken cancellationToken)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);

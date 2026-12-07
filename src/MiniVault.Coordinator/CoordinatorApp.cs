@@ -73,6 +73,12 @@ public static class CoordinatorApp
             .ValidateOnStart();
         builder.Services.AddSingleton<IValidateOptions<AdminOptions>, AdminOptionsValidator>();
 
+        builder.Services
+            .AddOptions<MonitoringOptions>()
+            .Bind(builder.Configuration.GetSection(MonitoringOptions.SectionName))
+            .ValidateOnStart();
+        builder.Services.AddSingleton<IValidateOptions<MonitoringOptions>, MonitoringOptionsValidator>();
+
         var jwt = new JwtOptions();
         builder.Configuration.GetSection(JwtOptions.SectionName).Bind(jwt);
         if (jwt.SigningKey.Length < 32)
@@ -167,6 +173,7 @@ public static class CoordinatorApp
             $"{typeof(CoordinatorApp).Assembly.GetName().Name}.staticwebassets.endpoints.json");
         app.MapOpenApi();
 
+        app.MapHealthEndpoints();
         app.MapAuthEndpoints();
         app.MapDirectoryEndpoints();
         app.MapFileEndpoints();
