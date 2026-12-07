@@ -177,6 +177,14 @@ public sealed class CoreWorkflowTests(MiniVaultClusterFixture fixture)
         using var page = await browser.GetAsync("/admin");
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("Cluster overview", await page.Content.ReadAsStringAsync());
+
+        using var nodes = await browser.GetAsync("/nodes");
+        Assert.Equal(HttpStatusCode.OK, nodes.StatusCode);
+        Assert.Contains("Storage nodes", await nodes.Content.ReadAsStringAsync());
+
+        using var replication = await browser.GetAsync("/replication");
+        Assert.Equal(HttpStatusCode.OK, replication.StatusCode);
+        Assert.Contains("Under-replicated blocks", await replication.Content.ReadAsStringAsync());
     }
 
     [Fact]
