@@ -1,0 +1,128 @@
+@page "/files"
+@attribute [Authorize(Roles = "Admin")]
+@inherits DashboardPageBase
+@inject DashboardQueryService Queries
+@inject TimeProvider Clock
+
+<PageTitle>Files · MiniVault</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Files</h1>
+        <p class="page-subtitle">Metadata, block checksums and replica placement for every file.</p>
+    </div>
+    <span class="live-pill"><span class="pulse-dot"></span> Live</span>
+</div>
+
+@if (files is null)
+{
+    <div class="panel empty-state">
+        <div class="spinner-border spinner-border-sm" role="status"></div>
+        <span>Loading files…</span>
+    </div>
+}
+else if (files.Count == 0)
+{
+    <div class="panel empty-state">
+        <i data-lucide="folder-open"></i>
+        <span>No files have been uploaded yet.</span>
+    </div>
+}
+else
+{
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>@files.Count file@(files.Count == 1 ? string.Empty : "s")</h2>
+                <p>@Display.Bytes(files.Sum(f => f.Size)) of logical data across @files.Sum(f => f.BlockCount) blocks.</p>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table vault-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Path</th>
+                        <th>Owner</th>
+                        <th>Status</th>
+                        <th class="text-end">Size</th>
+                        <th class="text-end">Blocks</th>
+                        <th class="text-end">Healthy replicas</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var file in files)
+                    {
+                        <tr>
+                            <td>
+                                <div class="node-name mono">@file.Path</div>
+                                <div class="text-muted small">@file.ContentHash</div>
+                            </td>
+                            <td>@file.Owner</td>
+                            <td><span class="badge @Display.StatusBadge(file.Status)">@file.Status</span></td>
+                            <td class="text-end">@Display.Bytes(file.Size)</td>
+                            <td class="text-end">@file.BlockCount</td>
+                            <td class="text-end">@file.HealthyReplicas</td>
+                            <td class="text-muted">@Display.Age(file.CreatedAt, Clock)</td>
+                        </tr>
+                        <tr class="detail-row">
+                            <td colspan="7">
+                                @if (file.Blocks.Count == 0)
+                                {
+                                    <div class="text-muted small">Empty file — no blocks.</div>
+                                }
+                                else
+                                {
+                                    <details>
+                                        <summary>Show @file.Blocks.Count block@(file.Blocks.Count == 1 ? string.Empty : "s") and replica locations</summary>
+                                        <div class="table-responsive mt-2">
+                                            <table class="table table-sm vault-table mb-0">
+                                                <thead>
+                                                    <tr>
+                                                        <th>#</th>
+                                                        <th>Block id</th>
+                                                        <th class="text-end">Size</th>
+                                                        <th>Checksum</th>
+                                                        <th>Replicas</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var block in file.Blocks)
+                                                    {
+                                                        <tr>
+                                                            <td>@block.Index</td>
+                                                            <td class="mono small">@Display.ShortId(block.Id)</td>
+                                                            <td class="text-end">@Display.Bytes(block.Size)</td>
+                                                            <td class="mono small checksum" title="@block.Checksum">@block.Checksum</td>
+                                                            <td>
+                                                                <div class="replica-list">
+                                                                    @foreach (var replica in block.Replicas)
+                                                                    {
+                                                                        <span class="badge @Display.StatusBadge(replica.State)" title="@replica.NodeId">
+                                                                            @replica.Host:@replica.TcpPort · @replica.State
+                                                                        </span>
+                                                                    }
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </details>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<DashboardFile>? files;
+
+    protected override async Task LoadAsync() =>
+        files = await Queries.GetFilesAsync(CancellationToken.None);
+}

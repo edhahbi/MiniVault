@@ -1,0 +1,120 @@
+@page "/nodes"
+@attribute [Authorize(Roles = "Admin")]
+@inherits DashboardPageBase
+@inject MetricsService Metrics
+@inject TimeProvider Clock
+
+<PageTitle>Storage Nodes · MiniVault</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Storage nodes</h1>
+        <p class="page-subtitle">Heartbeat state, capacity and block distribution.</p>
+    </div>
+    <span class="live-pill"><span class="pulse-dot"></span> Live</span>
+</div>
+
+@if (nodes is null)
+{
+    <div class="panel empty-state">
+        <div class="spinner-border spinner-border-sm" role="status"></div>
+        <span>Loading nodes…</span>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-xl-3">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-success"><i data-lucide="circle-check"></i></div>
+                <div class="metric-value">@nodes.Count(n => n.Status == NodeStatus.Healthy)</div>
+                <div class="metric-label">Healthy</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-warning"><i data-lucide="circle-alert"></i></div>
+                <div class="metric-value">@nodes.Count(n => n.Status == NodeStatus.Suspect)</div>
+                <div class="metric-label">Suspect</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-danger"><i data-lucide="circle-off"></i></div>
+                <div class="metric-value">@nodes.Count(n => n.Status == NodeStatus.Offline)</div>
+                <div class="metric-label">Offline</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-info"><i data-lucide="database"></i></div>
+                <div class="metric-value">@nodes.Sum(n => n.BlockCount)</div>
+                <div class="metric-label">Stored blocks</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Registered nodes</h2>
+                <p>Nodes become suspect after missed heartbeats and offline after the configured timeout.</p>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table vault-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Node</th>
+                        <th>Status</th>
+                        <th>Last heartbeat</th>
+                        <th>Capacity</th>
+                        <th>Used</th>
+                        <th class="text-end">Blocks</th>
+                        <th class="text-end">Replicas</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (nodes.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="empty-cell">No storage nodes have registered yet.</td>
+                        </tr>
+                    }
+                    @foreach (var node in nodes)
+                    {
+                        <tr>
+                            <td>
+                                <div class="node-name">@node.Host:@node.TcpPort</div>
+                                <div class="text-muted small mono">@node.Id</div>
+                            </td>
+                            <td><span class="badge @Display.StatusBadge(node.Status)">@node.Status</span></td>
+                            <td>
+                                <div>@Display.Age(node.LastHeartbeatAt, Clock)</div>
+                                <div class="text-muted small">@node.LastHeartbeatAt.ToLocalTime().ToString("g")</div>
+                            </td>
+                            <td>@Display.Bytes(node.CapacityBytes)</td>
+                            <td>
+                                <div class="capacity-line">
+                                    <div class="progress">
+                                        <div class="progress-bar" style="width: @Display.Percent(node.UsedBytes, node.CapacityBytes)"></div>
+                                    </div>
+                                    <span>@Display.Bytes(node.UsedBytes)</span>
+                                </div>
+                            </td>
+                            <td class="text-end">@node.BlockCount</td>
+                            <td class="text-end">@node.ReplicaCount</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ClusterNodeResponse>? nodes;
+
+    protected override async Task LoadAsync() =>
+        nodes = await Metrics.GetNodesAsync(CancellationToken.None);
+}

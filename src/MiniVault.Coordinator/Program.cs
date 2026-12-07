@@ -1,6 +1,6 @@
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+using MiniVault.Coordinator;
 
-app.MapGet("/", () => "Hello World!");
+var app = await CoordinatorApp.BuildAsync(args);
+await app.RunAsync();
 
-app.Run();
+public partial class Program;

@@ -1,0 +1,203 @@
+@page "/replication"
+@attribute [Authorize(Roles = "Admin")]
+@inherits DashboardPageBase
+@inject MetricsService Metrics
+@inject TimeProvider Clock
+
+<PageTitle>Replication · MiniVault</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Replication</h1>
+        <p class="page-subtitle">Under-replicated blocks and live self-healing activity.</p>
+    </div>
+    <span class="live-pill"><span class="pulse-dot"></span> Live</span>
+</div>
+
+@if (metrics is null)
+{
+    <div class="panel empty-state">
+        <div class="spinner-border spinner-border-sm" role="status"></div>
+        <span>Loading replication state…</span>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-warning"><i data-lucide="triangle-alert"></i></div>
+                <div class="metric-value">@metrics.UnderReplicatedBlocks</div>
+                <div class="metric-label">Under-replicated</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-danger"><i data-lucide="unplug"></i></div>
+                <div class="metric-value">@metrics.LostBlocks</div>
+                <div class="metric-label">Lost blocks</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-info"><i data-lucide="refresh-cw"></i></div>
+                <div class="metric-value">@metrics.RepairsInProgress</div>
+                <div class="metric-label">In progress</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-success"><i data-lucide="check-check"></i></div>
+                <div class="metric-value">@metrics.RepairsCompleted</div>
+                <div class="metric-label">Completed</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-danger"><i data-lucide="x"></i></div>
+                <div class="metric-value">@metrics.RepairsFailed</div>
+                <div class="metric-label">Failed</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-primary"><i data-lucide="timer"></i></div>
+                <div class="metric-value">@(metrics.AverageRepairDurationSeconds is { } seconds ? $"{seconds:0.#}s" : "—")</div>
+                <div class="metric-label">Avg repair</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel mb-3">
+        <div class="panel-header">
+            <div>
+                <h2>Under-replicated blocks</h2>
+                <p>Blocks with fewer healthy replicas than the configured replication factor.</p>
+            </div>
+            <span class="badge badge-soft-secondary">@underReplicated.Count</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table vault-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>File</th>
+                        <th class="text-end">Block</th>
+                        <th class="text-end">Size</th>
+                        <th class="text-end">Healthy</th>
+                        <th>Replica locations</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (underReplicated.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="5" class="empty-cell">
+                                <i data-lucide="shield-check"></i>
+                                Every available block has the required number of healthy replicas.
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var block in underReplicated)
+                    {
+                        <tr>
+                            <td>
+                                <div class="node-name mono">@block.FilePath</div>
+                                <div class="text-muted small mono">@Display.ShortId(block.BlockId)</div>
+                            </td>
+                            <td class="text-end">@block.Index</td>
+                            <td class="text-end">@Display.Bytes(block.Size)</td>
+                            <td class="text-end">
+                                <span class="badge @(block.HealthyReplicas == 0 ? "badge-soft-danger" : "badge-soft-warning")">
+                                    @block.HealthyReplicas / @block.RequiredReplicas
+                                </span>
+                            </td>
+                            <td>
+                                <div class="replica-list">
+                                    @foreach (var replica in block.Replicas)
+                                    {
+                                        <span class="badge @Display.StatusBadge(replica.State)" title="@replica.NodeId">
+                                            @replica.Host:@replica.TcpPort · @replica.State (@replica.NodeStatus)
+                                        </span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Repair operations</h2>
+                <p>Node-to-node copies performed by the replication manager.</p>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table vault-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Status</th>
+                        <th>File</th>
+                        <th>Block</th>
+                        <th>Source → destination</th>
+                        <th>Started</th>
+                        <th>Duration</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (repairs.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="empty-cell">No repair operations recorded.</td>
+                        </tr>
+                    }
+                    @foreach (var repair in repairs)
+                    {
+                        <tr>
+                            <td><span class="badge @Display.StatusBadge(repair.Status)">@repair.Status</span></td>
+                            <td>
+                                <div class="node-name mono">@(repair.FilePath ?? "unknown")</div>
+                                @if (!string.IsNullOrEmpty(repair.Error))
+                                {
+                                    <div class="text-danger small">@repair.Error</div>
+                                }
+                            </td>
+                            <td class="mono small">@Display.ShortId(repair.BlockId)</td>
+                            <td class="small">
+                                <span class="mono">@Display.ShortId(repair.SourceNodeId)</span>
+                                <i data-lucide="arrow-right" class="inline-icon"></i>
+                                <span class="mono">@Display.ShortId(repair.DestinationNodeId)</span>
+                            </td>
+                            <td class="text-muted">@Display.Age(repair.CreatedAt, Clock)</td>
+                            <td class="text-muted">
+                                @(repair.CompletedAt is { } completed
+                                    ? $"{Math.Max(0, (completed - repair.CreatedAt).TotalSeconds):0.#}s"
+                                    : "—")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private ClusterMetricsResponse? metrics;
+    private IReadOnlyList<UnderReplicatedBlock> underReplicated = [];
+    private IReadOnlyList<RepairMetricResponse> repairs = [];
+
+    protected override async Task LoadAsync()
+    {
+        var snapshot = await Metrics.GetMetricsAsync(CancellationToken.None);
+        var blocks = await Metrics.GetUnderReplicatedBlocksAsync(CancellationToken.None);
+        var operations = await Metrics.GetRepairsAsync(50, CancellationToken.None);
+
+        metrics = snapshot;
+        underReplicated = blocks;
+        repairs = operations;
+    }
+}

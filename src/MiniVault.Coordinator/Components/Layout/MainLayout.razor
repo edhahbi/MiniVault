@@ -1,0 +1,38 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <NavMenu />
+    </aside>
+
+    <div class="main-panel">
+        <header class="topbar">
+            <div class="topbar-heading">
+                <span class="topbar-kicker">Control plane</span>
+                <span class="topbar-title">MiniVault</span>
+            </div>
+
+            <div class="topbar-actions">
+                <AuthorizeView>
+                    <Authorized Context="auth">
+                        <div class="user-chip" title="@auth.User.Identity?.Name">
+                            <span class="user-avatar">@(auth.User.Identity?.Name?.Substring(0, 1).ToUpperInvariant() ?? "A")</span>
+                            <span class="user-name">@auth.User.Identity?.Name</span>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+
+                <form method="post" action="/auth/logout" class="m-0">
+                    <button class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" type="submit">
+                        <i data-lucide="log-out"></i>
+                        <span class="d-none d-sm-inline">Sign out</span>
+                    </button>
+                </form>
+            </div>
+        </header>
+
+        <main class="content">
+            @Body
+        </main>
+    </div>
+</div>

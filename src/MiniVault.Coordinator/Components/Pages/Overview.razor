@@ -1,0 +1,244 @@
+@page "/"
+@attribute [Authorize(Roles = "Admin")]
+@inherits DashboardPageBase
+@inject MetricsService Metrics
+@inject TimeProvider Clock
+
+<PageTitle>Overview · MiniVault</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Cluster overview</h1>
+        <p class="page-subtitle">Health, capacity and recent replication activity.</p>
+    </div>
+    <span class="live-pill"><span class="pulse-dot"></span> Live</span>
+</div>
+
+@if (metrics is null)
+{
+    <div class="panel empty-state">
+        <div class="spinner-border spinner-border-sm" role="status"></div>
+        <span>Loading cluster snapshot…</span>
+    </div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-success"><i data-lucide="server"></i></div>
+                <div class="metric-value">@metrics.NodesHealthy</div>
+                <div class="metric-label">Healthy nodes</div>
+                <div class="metric-foot">@metrics.NodesSuspect suspect · @metrics.NodesOffline offline</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-info"><i data-lucide="files"></i></div>
+                <div class="metric-value">@metrics.Files</div>
+                <div class="metric-label">Files</div>
+                <div class="metric-foot">@metrics.Blocks blocks stored</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-primary"><i data-lucide="hard-drive"></i></div>
+                <div class="metric-value">@Display.Percent(metrics.UsedCapacityBytes, metrics.TotalCapacityBytes)</div>
+                <div class="metric-label">Capacity used</div>
+                <div class="metric-foot">@Display.Bytes(metrics.UsedCapacityBytes) of @Display.Bytes(metrics.TotalCapacityBytes)</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-success"><i data-lucide="copy-check"></i></div>
+                <div class="metric-value">@metrics.HealthyReplicas</div>
+                <div class="metric-label">Healthy replicas</div>
+                <div class="metric-foot">@metrics.UnderReplicatedBlocks under-replicated</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-warning"><i data-lucide="triangle-alert"></i></div>
+                <div class="metric-value">@metrics.UnderReplicatedBlocks</div>
+                <div class="metric-label">Under-replicated</div>
+                <div class="metric-foot">@metrics.LostBlocks lost blocks</div>
+            </div>
+        </div>
+        <div class="col-6 col-xl-2">
+            <div class="panel metric-card">
+                <div class="metric-icon metric-icon-info"><i data-lucide="refresh-cw"></i></div>
+                <div class="metric-value">@metrics.RepairsInProgress</div>
+                <div class="metric-label">Repairs in progress</div>
+                <div class="metric-foot">@metrics.RepairsCompleted completed</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-5">
+            <div class="panel h-100">
+                <div class="panel-header">
+                    <div>
+                        <h2>Storage capacity</h2>
+                        <p>Used versus free space across known nodes.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="capacityChart" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="panel h-100">
+                <div class="panel-header">
+                    <div>
+                        <h2>Replica health</h2>
+                        <p>Healthy replicas compared with under-replicated and lost blocks.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="replicationChart" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-xl-7">
+            <div class="panel h-100">
+                <div class="panel-header">
+                    <div>
+                        <h2>Storage nodes</h2>
+                        <p>Heartbeat and capacity state reported by each node.</p>
+                    </div>
+                    <a class="btn btn-sm btn-outline-secondary" href="/nodes">View all</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table vault-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Node</th>
+                                <th>Status</th>
+                                <th>Last heartbeat</th>
+                                <th>Capacity</th>
+                                <th class="text-end">Blocks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (nodes.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="5" class="empty-cell">No storage nodes have registered yet.</td>
+                                </tr>
+                            }
+                            @foreach (var node in nodes)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="node-name">@node.Host:@node.TcpPort</div>
+                                        <div class="text-muted small mono">@Display.ShortId(node.Id)</div>
+                                    </td>
+                                    <td><span class="badge @Display.StatusBadge(node.Status)">@node.Status</span></td>
+                                    <td class="text-muted">@Display.Age(node.LastHeartbeatAt, Clock)</td>
+                                    <td>
+                                        <div class="capacity-line">
+                                            <div class="progress">
+                                                <div class="progress-bar" style="width: @Display.Percent(node.UsedBytes, node.CapacityBytes)"></div>
+                                            </div>
+                                            <span>@Display.Percent(node.UsedBytes, node.CapacityBytes)</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-end">@node.BlockCount</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-5">
+            <div class="panel h-100">
+                <div class="panel-header">
+                    <div>
+                        <h2>Recent repairs</h2>
+                        <p>Latest self-healing operations.</p>
+                    </div>
+                    <a class="btn btn-sm btn-outline-secondary" href="/replication">Details</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table vault-table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th>File</th>
+                                <th>Started</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (metrics.RecentRepairs.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="3" class="empty-cell">No repair operations recorded.</td>
+                                </tr>
+                            }
+                            @foreach (var repair in metrics.RecentRepairs)
+                            {
+                                <tr>
+                                    <td><span class="badge @Display.StatusBadge(repair.Status)">@repair.Status</span></td>
+                                    <td>
+                                        <div class="node-name">@(repair.FilePath ?? "unknown")</div>
+                                        <div class="text-muted small mono">@Display.ShortId(repair.BlockId)</div>
+                                    </td>
+                                    <td class="text-muted">@Display.Age(repair.CreatedAt, Clock)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private ClusterMetricsResponse? metrics;
+    private IReadOnlyList<ClusterNodeResponse> nodes = [];
+
+    protected override async Task LoadAsync()
+    {
+        var snapshot = await Metrics.GetMetricsAsync(CancellationToken.None);
+        var nodeSnapshot = await Metrics.GetNodesAsync(CancellationToken.None);
+        metrics = snapshot;
+        nodes = nodeSnapshot;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+
+        if (metrics is not null)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync(
+                    "miniVault.renderOverviewCharts",
+                    "capacityChart",
+                    "replicationChart",
+                    metrics.UsedCapacityBytes,
+                    metrics.TotalCapacityBytes,
+                    metrics.HealthyReplicas,
+                    metrics.UnderReplicatedBlocks,
+                    metrics.LostBlocks);
+            }
+            catch (JSDisconnectedException)
+            {
+                // The circuit is already gone.
+            }
+            catch (InvalidOperationException)
+            {
+                // Prerendering has no JS runtime.
+            }
+        }
+    }
+}
