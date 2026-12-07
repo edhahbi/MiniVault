@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MiniVault.Cli/MiniVault.Cli.csproj" />
+    <Project Path="src/MiniVault.Coordinator/MiniVault.Coordinator.csproj" />
+    <Project Path="src/MiniVault.Protocol/MiniVault.Protocol.csproj" />
+    <Project Path="src/MiniVault.StorageNode/MiniVault.StorageNode.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MiniVault.ClusterTests/MiniVault.ClusterTests.csproj" />
+    <Project Path="tests/MiniVault.IntegrationTests/MiniVault.IntegrationTests.csproj" />
+    <Project Path="tests/MiniVault.UnitTests/MiniVault.UnitTests.csproj" />
+  </Folder>
+</Solution>
