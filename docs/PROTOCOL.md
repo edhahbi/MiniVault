@@ -59,6 +59,8 @@ Errors are ProblemDetails (RFC 9457) with a `code` extension:
 - **domain codes** `<area>.<reason>`, for example `files.not-found` (404),
   `files.not-available` (409), `files.block-unavailable` (503), `uploads.already-exists` (409),
   `uploads.file-too-large`, `uploads.node-write-failed` (503), `uploads.failed` (409),
+  `uploads.file-not-uploading` (409, completing an upload whose file is being deleted),
+  `files.concurrent-change` (409, a delete raced a commit; retry),
   `cluster.insufficient-nodes` (503), `cluster.insufficient-capacity`, `directories.not-found`,
   `auth.invalid-credentials`, `auth.username-taken`.
 
@@ -163,7 +165,7 @@ stale-upload cleanup if metadata knows it, or by reconciliation (G-08) if not.
 |---|---|---|
 | `PutBlock`, `DeleteBlock`, `CopyBlock` | yes | same |
 | `POST /upload/{id}/complete` | yes, per upload id | same |
-| `PUT /api/files/upload` | no: a retry after a lost response gets `409 uploads.already-exists` | `Idempotency-Key` header; same key + same request → original result; same key + different request → `409 idempotency.conflict` (G-04, M5) |
+| `PUT /api/files/upload` | no: a retry after a lost response gets `409 uploads.already-exists` | `Idempotency-Key` header; same key + same request → original result; same key + different request → `409 idempotency.conflict` (G-04, M5). The storage and service behaviour exist since M4 (ADR-0012): keys of 1–128 visible ASCII characters, else `400 idempotency.invalid-key` |
 | `DELETE /api/files/{id}` | no: a retry gets `404` | decided in M5 (ADR-0011) |
 | `POST /api/directories` | no: a retry gets `409 directories.already-exists` | `Idempotency-Key` (M5) |
 

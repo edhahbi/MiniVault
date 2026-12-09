@@ -79,4 +79,10 @@ internal static partial class CoordinatorLog
 
     [LoggerMessage(EventId = 2025, Level = LogLevel.Warning, Message = "Rejected registration of node {NodeId}: it accepts blocks up to {NodeMaxBlockSizeBytes} bytes but the cluster block size is {ClusterBlockSizeBytes} bytes.")]
     public static partial void NodeBlockSizeRejected(ILogger logger, Guid nodeId, int nodeMaxBlockSizeBytes, int clusterBlockSizeBytes);
+
+    [LoggerMessage(EventId = 2026, Level = LogLevel.Information, Message = "Node monitor skipped a scan because a heartbeat changed a node concurrently.")]
+    public static partial void NodeMonitorConflict(ILogger logger);
+
+    [LoggerMessage(EventId = 2027, Level = LogLevel.Information, Message = "Stale-upload cleanup skipped a run because an upload changed concurrently.")]
+    public static partial void CleanupConflict(ILogger logger);
 }

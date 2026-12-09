@@ -1,6 +1,6 @@
 # ADR-0006: SQLite now, PostgreSQL in M4
 
-- **Status:** Accepted
+- **Status:** Accepted; implemented in M4 (see Outcome)
 - **Date:** 2026-12-09
 - **Milestone:** M4
 
@@ -32,3 +32,14 @@ SQLite through EF Core (`Microsoft.EntityFrameworkCore.Sqlite`), with a single m
 
 - **Stay on SQLite through v0.x.** Rejected: the pack's concurrency and migration criteria and
   the integration-test rule (test against the real production engine) both point to PostgreSQL.
+
+## Outcome (M4, 2026-12-09)
+
+- PostgreSQL (Npgsql EF Core provider) is the only supported metadata store. The SQLite provider
+  and its migration were removed. Timestamps are `timestamp with time zone`; the Unix-millisecond
+  converter that SQLite needed is gone.
+- **Existing SQLite deployments are not migrated.** v0.2 requires a fresh deployment (decided
+  2026-12-09; no production deployments existed). The README gives the reset steps.
+- Migrations restart for PostgreSQL: `InitialCreate` (the pre-M4 model) and `MetadataConstraints`
+  (M4). Tests cover both an empty database and an upgrade from `InitialCreate` with data.
+- Tests run against PostgreSQL 18 in a Testcontainers container, so running them needs Docker.

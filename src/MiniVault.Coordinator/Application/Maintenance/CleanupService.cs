@@ -69,7 +69,16 @@ public sealed class CleanupService(
             CoordinatorLog.StaleUploadCleaned(logger, upload.Id, file.Id);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A stale upload was committed or deleted meanwhile; the next run re-reads it.
+            CoordinatorLog.CleanupConflict(logger);
+            return;
+        }
 
         var pending = await db.PendingDeletions
             .Include(p => p.StorageNode)

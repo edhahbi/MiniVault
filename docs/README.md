@@ -27,7 +27,7 @@ The system is developed in stages. Do not implement all milestones at once.
 - Until M10, the storage-node network is a trusted private network
   ([ADR-0004](decisions/0004-rest-api-and-binary-tcp-protocol.md)). User authentication
   already exists ([ADR-0010](decisions/0010-features-ahead-of-milestone-order.md)).
-- Metadata is in SQLite today and moves to PostgreSQL in M4
+- Metadata is in PostgreSQL since M4
   ([ADR-0006](decisions/0006-sqlite-now-postgresql-in-m4.md)). Metadata consensus is M8.
 - Local filesystems store block bytes.
 - The deployment target is Docker Compose. Kubernetes is optional and later.

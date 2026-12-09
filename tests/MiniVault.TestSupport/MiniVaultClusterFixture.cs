@@ -41,7 +41,12 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
     public const int BlockSizeBytes = 64 * 1024;
 
     private readonly List<NodeHandle> nodes = [];
+    private Dictionary<string, string?> coordinatorSettings = [];
+    private string coordinatorContentRoot = string.Empty;
     private string? adminToken;
+
+    /// <summary>The fixture's own PostgreSQL database on the shared test server.</summary>
+    public string ConnectionString { get; private set; } = string.Empty;
 
     public string RootDirectory { get; private set; } = string.Empty;
 
@@ -59,10 +64,10 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
             Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(RootDirectory);
 
-        var settings = new Dictionary<string, string?>
+        ConnectionString = await PostgresTestServer.CreateDatabaseAsync();
+        coordinatorSettings = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:Default"] =
-                $"Data Source={Path.Combine(RootDirectory, "coordinator.db")}",
+            ["ConnectionStrings:Default"] = ConnectionString,
             ["Cluster:SharedSecret"] = SharedSecret,
             ["Cluster:ReplicationFactor"] = "2",
             ["Cluster:BlockSizeBytes"] = BlockSizeBytes.ToString(CultureInfo.InvariantCulture),
@@ -86,7 +91,7 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
             ["RateLimiting:AuthPermitLimit"] = "1000",
         };
 
-        var contentRoot = Path.GetFullPath(
+        coordinatorContentRoot = Path.GetFullPath(
             Path.Combine(
                 AppContext.BaseDirectory,
                 "..",
@@ -97,17 +102,7 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
                 "src",
                 "MiniVault.Coordinator"));
 
-        Coordinator = await CoordinatorApp.BuildAsync(
-            [],
-            builder =>
-            {
-                builder.Configuration.AddInMemoryCollection(settings);
-                builder.Logging.ClearProviders();
-            },
-            contentRoot: contentRoot,
-            url: "http://127.0.0.1:0");
-
-        await Coordinator.StartAsync();
+        Coordinator = await StartCoordinatorAsync("http://127.0.0.1:0");
         CoordinatorUrl = Coordinator.Urls.First();
 
         for (var index = 0; index < 3; index++)
@@ -144,8 +139,36 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
         }
         catch (IOException)
         {
-            // A test run may still hold a SQLite handle; the temp directory is disposable.
+            // A node may still hold a file handle; the temp directory is disposable.
         }
+    }
+
+    /// <summary>
+    /// Stops the Coordinator and starts a new one on the same URL and database, as after a
+    /// process restart. Nodes keep running and reconnect on their next heartbeat.
+    /// </summary>
+    public async Task RestartCoordinatorAsync()
+    {
+        await Coordinator.StopAsync();
+        await Coordinator.DisposeAsync();
+        adminToken = null;
+        Coordinator = await StartCoordinatorAsync(CoordinatorUrl);
+    }
+
+    private async Task<WebApplication> StartCoordinatorAsync(string url)
+    {
+        var app = await CoordinatorApp.BuildAsync(
+            [],
+            builder =>
+            {
+                builder.Configuration.AddInMemoryCollection(coordinatorSettings);
+                builder.Logging.ClearProviders();
+            },
+            contentRoot: coordinatorContentRoot,
+            url: url);
+
+        await app.StartAsync();
+        return app;
     }
 
     public async Task<NodeHandle> StartNodeAsync(

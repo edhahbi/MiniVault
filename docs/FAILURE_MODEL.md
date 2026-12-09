@@ -88,7 +88,8 @@ committed or placed without the database.
 |---|---|
 | Idempotent node commands (`PutBlock`, `DeleteBlock`, `CopyBlock`) | ✅ |
 | Idempotent upload completion per upload id | ✅ |
-| Client idempotency keys | ❌ G-04 (M5) |
+| Client idempotency keys | ⚠️ stored and enforced for upload initiation in the service (M4, ADR-0012); HTTP header M5 (G-04) |
+| Optimistic concurrency on files and node status | ✅ M4 (ADR-0012) |
 | Stale-upload expiry and cleanup | ✅ (30 min); failed-upload fast path ❌ G-02 |
 | Node start-up scan and `temp/` cleanup | ✅ |
 | Node re-registration with block inventory | ⚠️ trusts IDs without checksum (G-06) |
@@ -133,6 +134,7 @@ at all. No stronger claim is made.
 | Restart a node with temporary files present | `Restart_WithLeftoverTemporaryFiles_DeletesThemAndDoesNotExposeThem` | M2 ✅ |
 | Power loss after and before a node acknowledges | `PutAsync_AcknowledgedBlock_SurvivesPowerLoss`, `PutAsync_PowerLossBeforeContentIsFlushed_ExposesNothingAfterRestart` (simulated filesystem) | M2 ✅ |
 | Corrupt bytes on disk; detect on read and on repair | `GetAsync_BytesCorruptedOnDisk_ReturnsChecksumOfActualBytes` (node never masks corruption) | M2 ✅ (node), M6 (cluster) |
-| Make the metadata database unavailable | — | M4 |
+| Make the metadata database unavailable | `MetadataDatabaseUnavailable_ApiFailsClosedThenRecovers` (upload → `500`, liveness stays `200`, nothing half-created, recovers when the database returns) | M4 ✅ |
+| Restart the Coordinator; metadata survives | `RestartCoordinator_KeepsUsersDirectoriesAndFiles`; Compose procedure in MILESTONE_04 | M4 ✅ |
 | Fill a node disk; controlled rejection | `PutAsync_DiskFull_ReturnsInsufficientSpaceAndLeavesNoTemporaryFile`, `IsDiskFull_RealEnospcFromTheRuntime_IsRecognised` (`/dev/full`) | M2 ✅ |
 | Two Coordinators against one database are refused | — | M8 |

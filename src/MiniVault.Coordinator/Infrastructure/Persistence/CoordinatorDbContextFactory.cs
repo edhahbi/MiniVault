@@ -9,10 +9,10 @@ public sealed class CoordinatorDbContextFactory : IDesignTimeDbContextFactory<Co
     {
         var connectionString =
             Environment.GetEnvironmentVariable("ConnectionStrings__Default")
-            ?? "Data Source=minivault.db";
+            ?? "Host=localhost;Database=minivault;Username=minivault";
 
         var options = new DbContextOptionsBuilder<CoordinatorDbContext>()
-            .UseSqlite(connectionString)
+            .UseNpgsql(connectionString)
             .Options;
 
         return new CoordinatorDbContext(options);

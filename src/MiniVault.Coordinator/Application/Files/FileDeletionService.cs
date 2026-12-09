@@ -42,7 +42,19 @@ public sealed class FileDeletionService(
 
         var now = timeProvider.GetUtcNow();
         file.MarkDeleting(now);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // An upload commit or a cleanup changed the file since it was read.
+            return ServiceResult<bool>.Fail(
+                "files.concurrent-change",
+                "The file changed while it was being deleted. Retry the request.",
+                409);
+        }
+
         CoordinatorLog.FileDeleting(logger, file.Id);
 
         List<PendingDeletion> pending = [];
@@ -73,7 +85,16 @@ public sealed class FileDeletionService(
 
         if (pending.Count > 0)
         {
-            db.PendingDeletions.AddRange(pending);
+            // A retry is already queued for some pairs if the file's upload went stale earlier.
+            var blockIds = pending.Select(p => p.BlockId).ToHashSet();
+            var queued = (await db.PendingDeletions
+                .Where(p => blockIds.Contains(p.BlockId))
+                .Select(p => new { p.BlockId, p.StorageNodeId })
+                .ToListAsync(cancellationToken))
+                .Select(p => (p.BlockId, p.StorageNodeId))
+                .ToHashSet();
+            db.PendingDeletions.AddRange(
+                pending.Where(p => !queued.Contains((p.BlockId, p.StorageNodeId))));
         }
 
         db.Files.Remove(file);

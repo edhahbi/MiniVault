@@ -60,7 +60,7 @@ public static class FileEndpoints
                 UploadService uploads,
                 CancellationToken cancellationToken) =>
             {
-                var result = await uploads.InitiateAsync(user.GetUserId(), request, cancellationToken);
+                var result = await uploads.InitiateAsync(user.GetUserId(), request, idempotencyKey: null, cancellationToken);
                 return result.ToHttpResult(value =>
                     Results.Created($"/api/files/upload/{value.UploadId}", value));
             });

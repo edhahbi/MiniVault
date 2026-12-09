@@ -38,6 +38,7 @@ injected `TimeProvider`.
 | `ContentHash` | SHA-256 hex of the whole file; set at commit |
 | `Status` | `Uploading`, `Available`, `Deleting`, `Failed` |
 | `CreatedAt`, `UpdatedAt` | |
+| `Version` | PostgreSQL `xmin` row version; concurrent changes fail the later save (ADR-0012) |
 
 ### Block
 | Field | Notes |
@@ -61,18 +62,19 @@ injected `TimeProvider`.
 | `Id` | stable; chosen and persisted by the node |
 | `Host`, `TcpPort` | advertised TCP endpoint |
 | `Status` | `Healthy`, `Suspect`, `Offline`, `Draining` (target adds `Joining`, `Recovering`, G-17) |
-| `LastHeartbeatAt`, `RegisteredAt` | |
+| `LastHeartbeatAt`, `RegisteredAt` | `LastHeartbeatAt` is a concurrency token for the monitor (ADR-0012) |
 | `CapacityBytes`, `UsedBytes`, `BlockCount` | as last reported; `AvailableBytes` and `Utilization` derived |
 
 ### UploadOperation
 | Field | Notes |
 |---|---|
-| `Id`, `FileId` | |
+| `Id`, `FileId` | one upload per file |
+| `OwnerId` | the file's owner; added in M4 so keys are unique per owner |
+| `IdempotencyKey` | optional, 1–128 visible ASCII characters, unique per owner (G-04, ADR-0012) |
+| `RequestHash` | SHA-256 of the normalized path, size and content hash; tells a repeat from a reuse |
 | `Status` | `Pending`, `Committing`, `Completed`, `Failed` |
 | `Error` | max 1024; safe for clients |
 | `CreatedAt`, `CompletedAt` | |
-
-Target (G-04): add `IdempotencyKey` and a hash of the request, unique per owner.
 
 ### RepairOperation
 | Field | Notes |
@@ -101,12 +103,15 @@ Status column: ✅ holds today · ⚠️ partly · ❌ not yet.
 | 4 | Nodes that are not `Healthy` are never chosen for new replicas. | ✅ |
 | 5 | A heartbeat timeout alone never deletes replica records or block data. | ✅ |
 | 6 | Changes to file visibility (`Available`, removal) happen in one transaction. | ✅ |
-| 7 | Repeating a request with the same idempotency key produces one logical operation. | ❌ G-04 |
+| 7 | Repeating a request with the same idempotency key produces one logical operation. | ⚠️ upload initiation in the service, including concurrent repeats (M4); not exposed over HTTP until M5 (G-04) |
 | 8 | Replica records are not discarded when a node becomes `Offline`. | ✅ |
 | 9 | IDs are never reused. | ✅ random UUIDs |
 | 10 | Metadata plus node inventories are enough to reconcile after any restart. | ⚠️ G-06, G-07, G-08 |
 | 11 | A block never has two replicas on the same node. | ✅ composite key |
 | 12 | A name is unique among the files **and** directories of one parent directory. | ⚠️ file–file and dir–dir by unique index; file–dir by application check only |
+| 13 | Each owner has exactly one root directory. | ✅ filtered unique index (M4) |
+| 14 | Status columns only hold values of their state machine. | ✅ check constraints (M4) |
+| 15 | Only the transitions in §3–§7 happen. | ✅ guarded domain methods with private setters; every rejection is unit-tested (M4) |
 
 ## 3. File state machine
 
@@ -121,7 +126,10 @@ Deleting  -> (removed)                Failed    -> Deleting          (G-02)
 ```
 
 - `MarkAvailable` is allowed only from `Uploading`. `MarkDeleting` is allowed from any state
-  and is a no-op on `Deleting`.
+  and is a no-op on `Deleting`. Rejections throw `InvalidStateTransitionException` (M4).
+- Commit, delete and cleanup can race on one file. The `xmin` row version makes the later save
+  fail; commit then answers from the stored state (`409 uploads.file-not-uploading` if the file
+  is being deleted), delete answers `409 files.concurrent-change`, cleanup retries next tick.
 - **Target rules:** `Failed` frees the file's name (so the unique index must exclude `Failed`
   rows, or the row is renamed or removed); a `Deleting` file is never downloadable; a
   `Deleting` file left by a crash is resumed by a sweep (G-03). Every other transition is
@@ -138,7 +146,9 @@ Pending -> (removed)         Pending    -> Failed                     (G-02)
 ```
 
 `CompleteAsync` returns the existing result for an upload that is already `Completed`
-(idempotent per upload ID) and `409 uploads.failed` for one that is `Failed`.
+(idempotent per upload ID), `409 uploads.failed` for one that is `Failed`, and
+`409 uploads.file-not-uploading` when its file is no longer `Uploading`. `MarkCompleted` is
+allowed only from `Pending` (M4).
 
 ## 5. Replica state machine
 
@@ -153,7 +163,11 @@ Missing   -> Healthy     re-registration with the block ID present
 (any)     -> (removed)   file deleted or stale upload removed
 ```
 
-`Copying` replicas are never changed by node status changes. Repair never targets a node that
+`Copying` replicas are never changed by node status changes or by registration: only the
+upload commit or the repair that owns them makes them `Healthy`. Since M4 the methods reject
+`Copying → Suspected`, `Copying → Missing` and `Missing → Suspected`; before M4,
+`Missing → Suspected` was possible and the next heartbeat then marked a replica `Healthy` whose
+node did not hold the block. Repair never targets a node that
 already has a replica row for the block, in any state, so a `Missing` row also blocks that node
 from receiving a fresh copy.
 
@@ -168,6 +182,11 @@ Offline -> Healthy    heartbeat        Offline    -> Recovering -> Healthy     a
 Draining (never entered)               Healthy    -> Draining -> Offline       operator action (G-17)
 ```
 
+Only heartbeats and registration make a node `Healthy`. The monitor moves a node one step per
+scan, `Healthy → Suspect → Offline`; `Healthy → Offline` and `Offline → Suspect` are rejected
+(M4). If a heartbeat lands after the monitor read the node, the monitor's save fails on the
+`LastHeartbeatAt` token and the node is re-evaluated on the next scan.
+
 Thresholds: `Suspect` after `SuspectAfterSeconds` (6), `Offline` after `OfflineAfterSeconds`
 (15), with heartbeats every `HeartbeatIntervalSeconds` (2). Start-up validation requires
 heartbeat interval < suspect < offline.
@@ -179,7 +198,8 @@ Pending -> Copying -> Completed
                    -> Failed
 ```
 
-Today operations are created directly in `Copying`. Target: an operation in `Copying` older than
+Operations are created `Pending` and moved to `Copying` before the copy starts. `Completed`
+and `Failed` are reachable only from `Copying` (M4). Target: an operation in `Copying` older than
 a timeout is marked `Failed` so the block can be retried (G-22).
 
 ## 8. Indexes and constraints
@@ -187,19 +207,16 @@ a timeout is marked `Failed` so the block can be retried (G-22).
 | Table | Constraint or index |
 |---|---|
 | Users | unique `NormalizedUsername` |
-| DirectoryEntries | unique `(OwnerId, ParentDirectoryId, Name)`; parent `Restrict` delete |
-| Files | unique `(OwnerId, ParentDirectoryId, Name)`; status stored as string |
+| DirectoryEntries | unique `(OwnerId, ParentDirectoryId, Name)`; unique `OwnerId` where `ParentDirectoryId IS NULL` (one root per owner; plain unique indexes treat NULLs as distinct); parent `Restrict` delete |
+| Files | unique `(OwnerId, ParentDirectoryId, Name)`; index `(Status, CreatedAt)`; check `Status`; row version `xmin` |
 | Blocks | unique `(FileId, Index)`; cascade from file |
-| BlockReplicas | key `(BlockId, StorageNodeId)`; cascade from block and node |
-| UploadOperations | index `FileId`; cascade from file |
-| RepairOperations | index `(BlockId, Status)` |
-| PendingDeletions | index `StorageNodeId`, index `BlockId` |
+| BlockReplicas | key `(BlockId, StorageNodeId)`; check `State`; cascade from block and node |
+| StorageNodes | check `Status`; concurrency token `LastHeartbeatAt` |
+| UploadOperations | unique `FileId`; unique `(OwnerId, IdempotencyKey)` where the key is not NULL; index `(Status, CreatedAt)`; check `Status`; cascade from file and owner |
+| RepairOperations | index `(BlockId, Status)`; check `Status` |
+| PendingDeletions | unique `(BlockId, StorageNodeId)`; index `StorageNodeId` |
 
-**Target additions (M4):**
-- unique `(OwnerId, IdempotencyKey)` on upload operations (G-04);
-- unique `(BlockId, StorageNodeId)` on pending deletions (today only stale-upload cleanup checks
-  for duplicates);
-- one root directory per owner (`ParentDirectoryId` null), enforced by a filtered unique index;
-  SQLite and PostgreSQL treat nulls as distinct in plain unique indexes;
-- check constraints on status columns;
-- an index on `(Status, CreatedAt)` for files and uploads to serve cleanup scans.
+Check constraints list the enum names, which are stored as strings. Migrations:
+`InitialCreate` (pre-M4 model on PostgreSQL) and `MetadataConstraints` (M4). The M4 migration
+fills `UploadOperations.OwnerId` from the file and removes duplicate pending deletions,
+keeping the oldest, before it creates the new constraints.

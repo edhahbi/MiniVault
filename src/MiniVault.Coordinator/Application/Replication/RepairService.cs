@@ -73,6 +73,7 @@ public sealed class RepairService(
                 .Where(n => n.Status == NodeStatus.Healthy
                             && !replicaNodeIds.Contains(n.Id)
                             && n.CapacityBytes - n.UsedBytes >= block.Size)
+                .AsNoTracking()
                 .ToListAsync(cancellationToken);
 
             var destination = destinations
@@ -90,9 +91,9 @@ public sealed class RepairService(
                 BlockId = block.Id,
                 SourceNodeId = source.StorageNodeId,
                 DestinationNodeId = destination.Id,
-                Status = RepairStatus.Copying,
                 CreatedAt = now,
             };
+            operation.StartCopying();
 
             db.RepairOperations.Add(operation);
             await db.SaveChangesAsync(cancellationToken);
@@ -110,8 +111,7 @@ public sealed class RepairService(
             if (response.IsSuccess)
             {
                 var completedAt = timeProvider.GetUtcNow();
-                operation.Status = RepairStatus.Completed;
-                operation.CompletedAt = completedAt;
+                operation.MarkCompleted(completedAt);
 
                 var replica = block.Replicas.FirstOrDefault(r => r.StorageNodeId == destination.Id);
                 if (replica is null)
@@ -125,19 +125,24 @@ public sealed class RepairService(
                 }
 
                 replica.MarkHealthy(completedAt);
-                destination.UsedBytes += block.Size;
-                destination.BlockCount += 1;
-
                 await db.SaveChangesAsync(cancellationToken);
+
+                // Count the copy against the destination until its next heartbeat reports the
+                // real figures. An atomic increment, so it cannot conflict with that heartbeat.
+                await db.StorageNodes
+                    .Where(n => n.Id == destination.Id)
+                    .ExecuteUpdateAsync(
+                        setters => setters
+                            .SetProperty(n => n.UsedBytes, n => n.UsedBytes + block.Size)
+                            .SetProperty(n => n.BlockCount, n => n.BlockCount + 1),
+                        cancellationToken);
 
                 CoordinatorLog.RepairCompleted(logger, block.Id, destination.Id);
                 await notifier.NotifyAsync("repair-completed", cancellationToken);
             }
             else
             {
-                operation.Status = RepairStatus.Failed;
-                operation.CompletedAt = timeProvider.GetUtcNow();
-                operation.Error = Truncate(response.Message, 1024);
+                operation.MarkFailed(response.Message, timeProvider.GetUtcNow());
 
                 await db.SaveChangesAsync(cancellationToken);
 
@@ -146,7 +151,4 @@ public sealed class RepairService(
             }
         }
     }
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..maxLength];
 }

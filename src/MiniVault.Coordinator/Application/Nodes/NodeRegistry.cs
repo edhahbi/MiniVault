@@ -88,7 +88,10 @@ public sealed class NodeRegistry(
             now);
 
         var localBlocks = request.BlockIds.ToHashSet();
-        foreach (var replica in node.Replicas)
+
+        // Copying replicas belong to an upload or repair in progress; only that operation
+        // may make them Healthy (DATA_MODEL §5).
+        foreach (var replica in node.Replicas.Where(r => r.State != ReplicaState.Copying))
         {
             if (localBlocks.Contains(replica.BlockId))
             {
@@ -182,48 +185,48 @@ public sealed class NodeRegistry(
                 continue;
             }
 
+            // Only heartbeats make a node Healthy; the monitor only moves it towards Offline,
+            // one step per scan: Healthy -> Suspect -> Offline (DATA_MODEL §6).
             var elapsed = now - node.LastHeartbeatAt;
-            var newStatus = elapsed.TotalSeconds > options.OfflineAfterSeconds
-                ? NodeStatus.Offline
-                : elapsed.TotalSeconds > options.SuspectAfterSeconds
-                    ? NodeStatus.Suspect
-                    : NodeStatus.Healthy;
-
-            if (newStatus == node.Status)
+            var oldStatus = node.Status;
+            if (oldStatus == NodeStatus.Healthy && elapsed.TotalSeconds > options.SuspectAfterSeconds)
+            {
+                node.MarkSuspect();
+                foreach (var replica in node.Replicas.Where(r => r.State == ReplicaState.Healthy))
+                {
+                    replica.MarkSuspected();
+                }
+            }
+            else if (oldStatus == NodeStatus.Suspect && elapsed.TotalSeconds > options.OfflineAfterSeconds)
+            {
+                node.MarkOffline();
+                foreach (var replica in node.Replicas.Where(r => r.State is ReplicaState.Healthy or ReplicaState.Suspected))
+                {
+                    replica.MarkMissing();
+                }
+            }
+            else
             {
                 continue;
             }
 
-            var oldStatus = node.Status;
-            node.Status = newStatus;
-
-            foreach (var replica in node.Replicas)
-            {
-                switch (newStatus)
-                {
-                    case NodeStatus.Offline:
-                        replica.MarkMissing();
-                        break;
-                    case NodeStatus.Suspect:
-                        replica.MarkSuspected();
-                        break;
-                    case NodeStatus.Healthy:
-                        if (replica.State == ReplicaState.Suspected)
-                        {
-                            replica.MarkHealthy(now);
-                        }
-
-                        break;
-                }
-            }
-
-            CoordinatorLog.NodeStatusChanged(logger, node.Id, oldStatus, newStatus);
+            CoordinatorLog.NodeStatusChanged(logger, node.Id, oldStatus, node.Status);
             changed = true;
         }
 
         if (changed)
         {
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A heartbeat arrived after the scan read the node; the next scan re-reads it.
+                CoordinatorLog.NodeMonitorConflict(logger);
+                return;
+            }
+
             await notifier.NotifyAsync("node-monitor", cancellationToken);
         }
     }

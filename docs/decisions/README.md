@@ -18,3 +18,4 @@ Status values: `Accepted`, `Proposed`, `Superseded by ADR-NNNN`.
 | [0009](0009-runtime-dotnet-11.md) | Runtime is .NET 11 | Accepted | — |
 | [0010](0010-features-ahead-of-milestone-order.md) | Features already built ahead of milestone order are kept | Accepted | M10, M11 |
 | [0011](0011-file-deletion-semantics.md) | File deletion removes metadata; physical cleanup is tracked | Accepted (interim) | M5 |
+| [0012](0012-metadata-concurrency-and-idempotency.md) | Metadata concurrency control and idempotency keys | Accepted | M4, M5 |

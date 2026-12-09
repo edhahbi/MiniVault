@@ -89,8 +89,13 @@ public static class CoordinatorApp
                 "Jwt:SigningKey must be at least 32 characters. Configure it with user secrets or environment variables.");
         }
 
-        var connectionString = builder.Configuration.GetConnectionString("Default")
-            ?? "Data Source=minivault.db";
+        var connectionString = builder.Configuration.GetConnectionString("Default");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:Default must name the PostgreSQL metadata database, "
+                + "for example 'Host=localhost;Database=minivault;Username=minivault;Password=...'.");
+        }
 
         var maxFileSizeBytes = builder.Configuration.GetValue(
             "Cluster:MaxFileSizeBytes",
@@ -101,7 +106,7 @@ public static class CoordinatorApp
         });
 
         builder.Services.AddDbContextFactory<CoordinatorDbContext>(
-            options => options.UseSqlite(connectionString));
+            options => options.UseNpgsql(connectionString));
 
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();

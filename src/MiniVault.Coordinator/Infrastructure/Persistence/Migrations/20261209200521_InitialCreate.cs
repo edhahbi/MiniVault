@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace MiniVault.Coordinator.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-public partial class _20261207001747_InitialCreate : Migration
+public partial class _20261209200521_InitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -14,15 +14,15 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "StorageNodes",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                Host = table.Column<string>(type: "TEXT", maxLength: 255, nullable: false),
-                TcpPort = table.Column<int>(type: "INTEGER", nullable: false),
-                Status = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                LastHeartbeatAt = table.Column<long>(type: "INTEGER", nullable: false),
-                CapacityBytes = table.Column<long>(type: "INTEGER", nullable: false),
-                UsedBytes = table.Column<long>(type: "INTEGER", nullable: false),
-                BlockCount = table.Column<int>(type: "INTEGER", nullable: false),
-                RegisteredAt = table.Column<long>(type: "INTEGER", nullable: false)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                Host = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
+                TcpPort = table.Column<int>(type: "integer", nullable: false),
+                Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                LastHeartbeatAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                CapacityBytes = table.Column<long>(type: "bigint", nullable: false),
+                UsedBytes = table.Column<long>(type: "bigint", nullable: false),
+                BlockCount = table.Column<int>(type: "integer", nullable: false),
+                RegisteredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -33,12 +33,12 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "Users",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                Username = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                NormalizedUsername = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                PasswordHash = table.Column<string>(type: "TEXT", maxLength: 512, nullable: false),
-                IsAdmin = table.Column<bool>(type: "INTEGER", nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                Username = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                NormalizedUsername = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                PasswordHash = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                IsAdmin = table.Column<bool>(type: "boolean", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -49,13 +49,13 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "PendingDeletions",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                BlockId = table.Column<Guid>(type: "TEXT", nullable: false),
-                StorageNodeId = table.Column<Guid>(type: "TEXT", nullable: false),
-                Attempts = table.Column<int>(type: "INTEGER", nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                LastAttemptAt = table.Column<long>(type: "INTEGER", nullable: true),
-                Error = table.Column<string>(type: "TEXT", maxLength: 1024, nullable: true)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                BlockId = table.Column<Guid>(type: "uuid", nullable: false),
+                StorageNodeId = table.Column<Guid>(type: "uuid", nullable: false),
+                Attempts = table.Column<int>(type: "integer", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                LastAttemptAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                Error = table.Column<string>(type: "character varying(1024)", maxLength: 1024, nullable: true)
             },
             constraints: table =>
             {
@@ -72,11 +72,11 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "DirectoryEntries",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                OwnerId = table.Column<Guid>(type: "TEXT", nullable: false),
-                ParentDirectoryId = table.Column<Guid>(type: "TEXT", nullable: true),
-                Name = table.Column<string>(type: "TEXT", maxLength: 255, nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                OwnerId = table.Column<Guid>(type: "uuid", nullable: false),
+                ParentDirectoryId = table.Column<Guid>(type: "uuid", nullable: true),
+                Name = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -99,15 +99,15 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "Files",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                OwnerId = table.Column<Guid>(type: "TEXT", nullable: false),
-                ParentDirectoryId = table.Column<Guid>(type: "TEXT", nullable: false),
-                Name = table.Column<string>(type: "TEXT", maxLength: 255, nullable: false),
-                Size = table.Column<long>(type: "INTEGER", nullable: false),
-                ContentHash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
-                Status = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                UpdatedAt = table.Column<long>(type: "INTEGER", nullable: false)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                OwnerId = table.Column<Guid>(type: "uuid", nullable: false),
+                ParentDirectoryId = table.Column<Guid>(type: "uuid", nullable: false),
+                Name = table.Column<string>(type: "character varying(255)", maxLength: 255, nullable: false),
+                Size = table.Column<long>(type: "bigint", nullable: false),
+                ContentHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -130,12 +130,12 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "Blocks",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                FileId = table.Column<Guid>(type: "TEXT", nullable: false),
-                Index = table.Column<int>(type: "INTEGER", nullable: false),
-                Size = table.Column<int>(type: "INTEGER", nullable: false),
-                Checksum = table.Column<string>(type: "TEXT", maxLength: 64, nullable: true),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                FileId = table.Column<Guid>(type: "uuid", nullable: false),
+                Index = table.Column<int>(type: "integer", nullable: false),
+                Size = table.Column<int>(type: "integer", nullable: false),
+                Checksum = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -152,12 +152,12 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "UploadOperations",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                FileId = table.Column<Guid>(type: "TEXT", nullable: false),
-                Status = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                CompletedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                Error = table.Column<string>(type: "TEXT", maxLength: 1024, nullable: true)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                FileId = table.Column<Guid>(type: "uuid", nullable: false),
+                Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                Error = table.Column<string>(type: "character varying(1024)", maxLength: 1024, nullable: true)
             },
             constraints: table =>
             {
@@ -174,10 +174,10 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "BlockReplicas",
             columns: table => new
             {
-                BlockId = table.Column<Guid>(type: "TEXT", nullable: false),
-                StorageNodeId = table.Column<Guid>(type: "TEXT", nullable: false),
-                State = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                VerifiedAt = table.Column<long>(type: "INTEGER", nullable: true)
+                BlockId = table.Column<Guid>(type: "uuid", nullable: false),
+                StorageNodeId = table.Column<Guid>(type: "uuid", nullable: false),
+                State = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                VerifiedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
             },
             constraints: table =>
             {
@@ -200,14 +200,14 @@ public partial class _20261207001747_InitialCreate : Migration
             name: "RepairOperations",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "TEXT", nullable: false),
-                BlockId = table.Column<Guid>(type: "TEXT", nullable: false),
-                SourceNodeId = table.Column<Guid>(type: "TEXT", nullable: false),
-                DestinationNodeId = table.Column<Guid>(type: "TEXT", nullable: false),
-                Status = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                CreatedAt = table.Column<long>(type: "INTEGER", nullable: false),
-                CompletedAt = table.Column<long>(type: "INTEGER", nullable: true),
-                Error = table.Column<string>(type: "TEXT", maxLength: 1024, nullable: true)
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                BlockId = table.Column<Guid>(type: "uuid", nullable: false),
+                SourceNodeId = table.Column<Guid>(type: "uuid", nullable: false),
+                DestinationNodeId = table.Column<Guid>(type: "uuid", nullable: false),
+                Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                CompletedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                Error = table.Column<string>(type: "character varying(1024)", maxLength: 1024, nullable: true)
             },
             constraints: table =>
             {

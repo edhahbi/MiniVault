@@ -8,21 +8,37 @@ x-node-environment: &node-environment
   Node__HeartbeatIntervalSeconds: "2"
 
 services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: minivault
+      POSTGRES_USER: minivault
+      POSTGRES_PASSWORD: ${MINIVAULT_POSTGRES_PASSWORD:?Set MINIVAULT_POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U minivault -d minivault"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
   coordinator:
     build:
       context: .
       dockerfile: src/MiniVault.Coordinator/Dockerfile
     environment:
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Default: Data Source=/data/minivault.db
+      ConnectionStrings__Default: Host=postgres;Database=minivault;Username=minivault;Password=${MINIVAULT_POSTGRES_PASSWORD:?Set MINIVAULT_POSTGRES_PASSWORD in .env}
       Cluster__SharedSecret: ${MINIVAULT_CLUSTER_SECRET}
       Jwt__SigningKey: ${MINIVAULT_JWT_SIGNING_KEY}
       Admin__Password: ${MINIVAULT_ADMIN_PASSWORD}
       Monitoring__HealthToken: ${MINIVAULT_MONITORING_TOKEN}
     ports:
       - "8080:8080"
-    volumes:
-      - coordinator-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   node1:
@@ -68,7 +84,7 @@ services:
     restart: unless-stopped
 
 volumes:
-  coordinator-data:
+  postgres-data:
   node1-data:
   node2-data:
   node3-data:

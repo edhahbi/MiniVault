@@ -10,7 +10,7 @@ public sealed class StorageNode
 
     public int TcpPort { get; set; }
 
-    public NodeStatus Status { get; set; } = NodeStatus.Healthy;
+    public NodeStatus Status { get; private set; } = NodeStatus.Healthy;
 
     public DateTimeOffset LastHeartbeatAt { get; set; }
 
@@ -47,5 +47,30 @@ public sealed class StorageNode
         {
             Status = NodeStatus.Healthy;
         }
+    }
+
+    /// <summary>Healthy → Suspect when heartbeats are late. Suspect → Suspect is a no-op.</summary>
+    public void MarkSuspect()
+    {
+        if (Status is not (NodeStatus.Healthy or NodeStatus.Suspect))
+        {
+            throw new InvalidStateTransitionException(nameof(StorageNode), Id, Status, NodeStatus.Suspect);
+        }
+
+        Status = NodeStatus.Suspect;
+    }
+
+    /// <summary>
+    /// Suspect → Offline. A Healthy node passes through Suspect first, so its replicas are
+    /// suspected before they are declared missing. Offline → Offline is a no-op.
+    /// </summary>
+    public void MarkOffline()
+    {
+        if (Status is not (NodeStatus.Suspect or NodeStatus.Offline))
+        {
+            throw new InvalidStateTransitionException(nameof(StorageNode), Id, Status, NodeStatus.Offline);
+        }
+
+        Status = NodeStatus.Offline;
     }
 }

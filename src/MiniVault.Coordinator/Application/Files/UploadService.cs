@@ -20,13 +20,30 @@ public sealed class UploadService(
     ILogger<UploadService> logger)
 {
     private const int MaxBlocksPerFile = 100_000;
+    private const int MaxIdempotencyKeyLength = 128;
+    private const string IdempotencyIndex = "IX_UploadOperations_OwnerId_IdempotencyKey";
+    private const string FileNameIndex = "IX_Files_OwnerId_ParentDirectoryId_Name";
 
+    /// <summary>
+    /// Plans an upload. With an <paramref name="idempotencyKey"/>, repeating the same request
+    /// returns the original plan, and reusing the key for a different request is a conflict (G-04).
+    /// The key is kept as long as the upload record exists.
+    /// </summary>
     public async Task<ServiceResult<UploadPlanResponse>> InitiateAsync(
         Guid ownerId,
         UploadInitiateRequest request,
+        string? idempotencyKey,
         CancellationToken cancellationToken)
     {
         var options = clusterOptions.Value;
+
+        if (idempotencyKey is not null && !IsValidIdempotencyKey(idempotencyKey))
+        {
+            return ServiceResult<UploadPlanResponse>.Fail(
+                "idempotency.invalid-key",
+                $"An idempotency key must be 1 to {MaxIdempotencyKeyLength} visible ASCII characters.",
+                400);
+        }
 
         if (request.Size < 0)
         {
@@ -60,11 +77,12 @@ public sealed class UploadService(
                 400);
         }
 
+        string normalized;
         string parentPath;
         string name;
         try
         {
-            var normalized = VaultPath.Normalize(request.Path);
+            normalized = VaultPath.Normalize(request.Path);
             (parentPath, name) = VaultPath.SplitParent(normalized);
             VaultPath.ValidateSegment(name);
         }
@@ -76,7 +94,17 @@ public sealed class UploadService(
                 400);
         }
 
+        var requestHash = idempotencyKey is null
+            ? null
+            : HashRequest(normalized, request.Size, request.ContentHash);
+
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        if (idempotencyKey is not null
+            && await ReplayAsync(db, ownerId, idempotencyKey, requestHash!, cancellationToken) is { } replayed)
+        {
+            return replayed;
+        }
 
         var parent = await DirectoryService.ResolveAsync(db, ownerId, parentPath, cancellationToken);
         if (parent is null)
@@ -97,10 +125,7 @@ public sealed class UploadService(
 
         if (fileExists || directoryExists)
         {
-            return ServiceResult<UploadPlanResponse>.Fail(
-                "uploads.already-exists",
-                $"An entry named '{name}' already exists in that directory.",
-                409);
+            return await NameTakenAsync(ownerId, name, idempotencyKey, requestHash, cancellationToken);
         }
 
         var blockSize = options.BlockSizeBytes;
@@ -142,7 +167,6 @@ public sealed class UploadService(
             Name = name,
             Size = request.Size,
             ContentHash = request.ContentHash,
-            Status = FileStatus.Uploading,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -151,7 +175,9 @@ public sealed class UploadService(
         {
             Id = uploadId,
             FileId = fileId,
-            Status = UploadStatus.Pending,
+            OwnerId = ownerId,
+            IdempotencyKey = idempotencyKey,
+            RequestHash = requestHash,
             CreatedAt = now,
         };
 
@@ -193,7 +219,6 @@ public sealed class UploadService(
                 {
                     BlockId = block.Id,
                     StorageNodeId = node.Id,
-                    State = ReplicaState.Copying,
                 });
                 destinations.Add(new UploadDestination(node.Id, node.Host, node.TcpPort));
             }
@@ -204,7 +229,22 @@ public sealed class UploadService(
 
         db.Files.Add(file);
         db.UploadOperations.Add(upload);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, IdempotencyIndex))
+        {
+            // A concurrent request with the same key won the race; answer as that request did.
+            await using var fresh = await dbFactory.CreateDbContextAsync(cancellationToken);
+            return await ReplayAsync(fresh, ownerId, idempotencyKey!, requestHash!, cancellationToken)
+                ?? throw new InvalidOperationException("The idempotency key conflicted but no upload holds it.", exception);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception, FileNameIndex))
+        {
+            // A concurrent upload took the name between the existence check and the insert.
+            return await NameTakenAsync(ownerId, name, idempotencyKey, requestHash, cancellationToken);
+        }
 
         CoordinatorLog.UploadInitiated(logger, uploadId, fileId, blockCount);
         await notifier.NotifyAsync("upload-initiated", cancellationToken);
@@ -251,6 +291,11 @@ public sealed class UploadService(
                 "uploads.failed",
                 upload.Error ?? "The upload has failed.",
                 409);
+        }
+
+        if (file.Status != FileStatus.Uploading)
+        {
+            return FileNoLongerUploading();
         }
 
         Dictionary<(Guid BlockId, Guid NodeId), BlockAck> acks = [];
@@ -355,7 +400,16 @@ public sealed class UploadService(
         var contentHash = file.ContentHash ?? Sha256Checksum.Compute([]);
         file.MarkAvailable(contentHash, now);
         upload.MarkCompleted(now);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The file changed since it was read: another completion committed it, or a delete
+            // or stale-upload cleanup got there first. Answer from what is stored now.
+            return await CompletedResultAsync(ownerId, uploadId, cancellationToken);
+        }
 
         CoordinatorLog.UploadCompleted(logger, uploadId, file.Id);
         await notifier.NotifyAsync("upload-completed", cancellationToken);
@@ -363,4 +417,119 @@ public sealed class UploadService(
         return ServiceResult<FileResponse>.Ok(
             await FileResponseMapper.MapAsync(db, file, includeBlocks: true, cancellationToken));
     }
+
+    /// <summary>
+    /// The name is taken. If this request carries a key, the holder may be the same request
+    /// committed concurrently (it inserts the file before the key), so answer as that one did.
+    /// </summary>
+    private async Task<ServiceResult<UploadPlanResponse>> NameTakenAsync(
+        Guid ownerId,
+        string name,
+        string? idempotencyKey,
+        string? requestHash,
+        CancellationToken cancellationToken)
+    {
+        if (idempotencyKey is not null)
+        {
+            await using var fresh = await dbFactory.CreateDbContextAsync(cancellationToken);
+            if (await ReplayAsync(fresh, ownerId, idempotencyKey, requestHash!, cancellationToken) is { } replayed)
+            {
+                return replayed;
+            }
+        }
+
+        return ServiceResult<UploadPlanResponse>.Fail(
+            "uploads.already-exists",
+            $"An entry named '{name}' already exists in that directory.",
+            409);
+    }
+
+    private static ServiceResult<FileResponse> FileNoLongerUploading() =>
+        ServiceResult<FileResponse>.Fail(
+            "uploads.file-not-uploading",
+            "The file is no longer being uploaded; it may have been deleted.",
+            409);
+
+    private async Task<ServiceResult<FileResponse>> CompletedResultAsync(
+        Guid ownerId,
+        Guid uploadId,
+        CancellationToken cancellationToken)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        var upload = await db.UploadOperations
+            .AsNoTracking()
+            .Include(u => u.File)
+            .FirstOrDefaultAsync(u => u.Id == uploadId && u.OwnerId == ownerId, cancellationToken);
+
+        if (upload is { Status: UploadStatus.Completed, File: { } file })
+        {
+            return ServiceResult<FileResponse>.Ok(
+                await FileResponseMapper.MapAsync(db, file, includeBlocks: true, cancellationToken));
+        }
+
+        return FileNoLongerUploading();
+    }
+
+    /// <summary>
+    /// The stored answer for an idempotency key: the original plan when the request matches,
+    /// a conflict when it differs, or null when no upload holds the key.
+    /// </summary>
+    private async Task<ServiceResult<UploadPlanResponse>?> ReplayAsync(
+        CoordinatorDbContext db,
+        Guid ownerId,
+        string idempotencyKey,
+        string requestHash,
+        CancellationToken cancellationToken)
+    {
+        var original = await db.UploadOperations
+            .AsNoTracking()
+            .Where(u => u.OwnerId == ownerId && u.IdempotencyKey == idempotencyKey)
+            .Select(u => new { u.Id, u.FileId, u.RequestHash })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (original is null)
+        {
+            return null;
+        }
+
+        if (!string.Equals(original.RequestHash, requestHash, StringComparison.Ordinal))
+        {
+            return ServiceResult<UploadPlanResponse>.Fail(
+                "idempotency.conflict",
+                "This idempotency key was already used for a different upload request.",
+                409);
+        }
+
+        var blocks = await db.Blocks
+            .AsNoTracking()
+            .Where(b => b.FileId == original.FileId)
+            .OrderBy(b => b.Index)
+            .Select(b => new
+            {
+                b.Id,
+                b.Index,
+                b.Size,
+                Destinations = b.Replicas
+                    .OrderBy(r => r.StorageNodeId)
+                    .Select(r => new UploadDestination(r.StorageNodeId, r.StorageNode!.Host, r.StorageNode.TcpPort))
+                    .ToList(),
+            })
+            .ToListAsync(cancellationToken);
+
+        return ServiceResult<UploadPlanResponse>.Ok(
+            new UploadPlanResponse(
+                original.FileId,
+                original.Id,
+                clusterOptions.Value.BlockSizeBytes,
+                [.. blocks.Select(b => new UploadBlockPlan(b.Id, b.Index, b.Size, b.Destinations))]));
+    }
+
+    private static string HashRequest(string normalizedPath, long size, string? contentHash) =>
+        Sha256Checksum.Compute(
+            System.Text.Encoding.UTF8.GetBytes(
+                $"{normalizedPath}\n{size}\n{contentHash?.ToLowerInvariant()}"));
+
+    private static bool IsValidIdempotencyKey(string key) =>
+        key.Length is > 0 and <= MaxIdempotencyKeyLength
+        && key.All(character => character is >= '!' and <= '~');
 }

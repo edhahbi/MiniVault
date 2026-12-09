@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MiniVault.Coordinator.Domain.Files;
 using MiniVault.Coordinator.Domain.Nodes;
 using MiniVault.Coordinator.Domain.Users;
+using MiniVault.Protocol.Contracts;
 
 namespace MiniVault.Coordinator.Infrastructure.Persistence;
 
@@ -26,14 +27,6 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
 
     public DbSet<PendingDeletion> PendingDeletions => Set<PendingDeletion>();
 
-    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-    {
-        configurationBuilder.Properties<DateTimeOffset>()
-            .HaveConversion<DateTimeOffsetToUnixMillisecondsConverter>();
-        configurationBuilder.Properties<DateTimeOffset?>()
-            .HaveConversion<DateTimeOffsetToUnixMillisecondsConverter>();
-    }
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>(entity =>
@@ -50,6 +43,12 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.HasKey(d => d.Id);
             entity.Property(d => d.Name).HasMaxLength(255).IsRequired();
             entity.HasIndex(d => new { d.OwnerId, d.ParentDirectoryId, d.Name }).IsUnique();
+
+            // Plain unique indexes treat NULL parents as distinct, so the root needs its own index.
+            entity.HasIndex(d => d.OwnerId)
+                .IsUnique()
+                .HasFilter("\"ParentDirectoryId\" IS NULL")
+                .HasDatabaseName("IX_DirectoryEntries_OwnerId_Root");
             entity.HasOne<User>()
                 .WithMany()
                 .HasForeignKey(d => d.OwnerId)
@@ -66,7 +65,10 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.Property(f => f.Name).HasMaxLength(255).IsRequired();
             entity.Property(f => f.ContentHash).HasMaxLength(64);
             entity.Property(f => f.Status).HasConversion<string>().HasMaxLength(32);
+            entity.Property(f => f.Version).IsRowVersion();
             entity.HasIndex(f => new { f.OwnerId, f.ParentDirectoryId, f.Name }).IsUnique();
+            entity.HasIndex(f => new { f.Status, f.CreatedAt });
+            entity.ToTable(table => table.HasCheckConstraint("CK_Files_Status", StatusCheck<FileStatus>("Status")));
             entity.HasOne<User>()
                 .WithMany()
                 .HasForeignKey(f => f.OwnerId)
@@ -92,6 +94,7 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
         {
             entity.HasKey(r => new { r.BlockId, r.StorageNodeId });
             entity.Property(r => r.State).HasConversion<string>().HasMaxLength(32);
+            entity.ToTable(table => table.HasCheckConstraint("CK_BlockReplicas_State", StatusCheck<ReplicaState>("State")));
             entity.HasOne(r => r.Block)
                 .WithMany(b => b.Replicas)
                 .HasForeignKey(r => r.BlockId)
@@ -107,6 +110,10 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.HasKey(n => n.Id);
             entity.Property(n => n.Host).HasMaxLength(255).IsRequired();
             entity.Property(n => n.Status).HasConversion<string>().HasMaxLength(32);
+
+            // The monitor decides from LastHeartbeatAt; if a heartbeat lands in between, its save fails.
+            entity.Property(n => n.LastHeartbeatAt).IsConcurrencyToken();
+            entity.ToTable(table => table.HasCheckConstraint("CK_StorageNodes_Status", StatusCheck<NodeStatus>("Status")));
             entity.Ignore(n => n.AvailableBytes);
             entity.Ignore(n => n.Utilization);
         });
@@ -116,7 +123,18 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.HasKey(u => u.Id);
             entity.Property(u => u.Status).HasConversion<string>().HasMaxLength(32);
             entity.Property(u => u.Error).HasMaxLength(1024);
+            entity.Property(u => u.IdempotencyKey).HasMaxLength(128);
+            entity.Property(u => u.RequestHash).HasMaxLength(64);
             entity.HasIndex(u => u.FileId);
+            entity.HasIndex(u => new { u.Status, u.CreatedAt });
+            entity.HasIndex(u => new { u.OwnerId, u.IdempotencyKey })
+                .IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(u => u.OwnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.ToTable(table => table.HasCheckConstraint("CK_UploadOperations_Status", StatusCheck<UploadStatus>("Status")));
             entity.HasOne(u => u.File)
                 .WithOne(f => f.Upload)
                 .HasForeignKey<UploadOperation>(u => u.FileId)
@@ -129,6 +147,7 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.Property(r => r.Status).HasConversion<string>().HasMaxLength(32);
             entity.Property(r => r.Error).HasMaxLength(1024);
             entity.HasIndex(r => new { r.BlockId, r.Status });
+            entity.ToTable(table => table.HasCheckConstraint("CK_RepairOperations_Status", StatusCheck<RepairStatus>("Status")));
             entity.HasOne(r => r.Block)
                 .WithMany()
                 .HasForeignKey(r => r.BlockId)
@@ -148,11 +167,16 @@ public sealed class CoordinatorDbContext(DbContextOptions<CoordinatorDbContext> 
             entity.HasKey(p => p.Id);
             entity.Property(p => p.Error).HasMaxLength(1024);
             entity.HasIndex(p => p.StorageNodeId);
-            entity.HasIndex(p => p.BlockId);
+            entity.HasIndex(p => new { p.BlockId, p.StorageNodeId }).IsUnique();
             entity.HasOne(p => p.StorageNode)
                 .WithMany()
                 .HasForeignKey(p => p.StorageNodeId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
+
+    /// <summary>A check constraint limiting a string-mapped enum column to the enum's names.</summary>
+    private static string StatusCheck<TEnum>(string column)
+        where TEnum : struct, Enum =>
+        $"\"{column}\" IN ({string.Join(", ", Enum.GetNames<TEnum>().Select(name => $"'{name}'"))})";
 }

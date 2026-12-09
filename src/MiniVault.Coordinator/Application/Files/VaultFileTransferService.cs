@@ -66,6 +66,7 @@ internal sealed class VaultFileTransferService(
             var initiated = await uploads.InitiateAsync(
                 ownerId,
                 new UploadInitiateRequest(path, size, contentHash),
+                idempotencyKey: null,
                 cancellationToken);
 
             if (!initiated.IsSuccess || initiated.Value is null)

@@ -16,7 +16,10 @@ public sealed class FileEntry
 
     public string? ContentHash { get; set; }
 
-    public FileStatus Status { get; set; } = FileStatus.Uploading;
+    public FileStatus Status { get; private set; } = FileStatus.Uploading;
+
+    /// <summary>Row version (PostgreSQL <c>xmin</c>); a concurrent change makes the save fail.</summary>
+    public uint Version { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 
@@ -32,7 +35,7 @@ public sealed class FileEntry
     {
         if (Status != FileStatus.Uploading)
         {
-            throw new InvalidOperationException($"Cannot make a file available while it is {Status}.");
+            throw new InvalidStateTransitionException(nameof(FileEntry), Id, Status, FileStatus.Available);
         }
 
         ContentHash = contentHash;

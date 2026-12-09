@@ -1,7 +1,7 @@
 # MiniVault
 
 MiniVault is a small distributed file-storage system built with .NET 11. A **Coordinator** keeps
-metadata in SQLite, while **Storage Nodes** keep fixed-size, replicated block replicas on local
+metadata in PostgreSQL, while **Storage Nodes** keep fixed-size, replicated block replicas on local
 disk. Users work in a browser: the Coordinator's web app streams uploads to the nodes and
 downloads from their replicas over a compact binary TCP protocol.
 
@@ -27,7 +27,7 @@ The repository also contains an admin dashboard and unit, integration and cluste
   +-----------+  ----------------------------->  +---------------------------+
   |  Browser  |                                  |       Coordinator         |
   |  user app |  <-----------------------------  |  ASP.NET Core + Blazor    |
-  +-----------+   streamed uploads/downloads     |  SQLite metadata          |
+  +-----------+   streamed uploads/downloads     |  PostgreSQL metadata      |
                                                  |  JWT + cookie auth        |
                                                  |  monitor / repair / GC    |
                                                  +---------------------------+
@@ -51,7 +51,7 @@ traffic flows directly between nodes.
 |---|---|
 | `src/MiniVault.Protocol` | Binary protocol, shared HTTP DTOs and enums |
 | `src/MiniVault.Cli` | Interactive command-line client for the Coordinator API |
-| `src/MiniVault.Coordinator` | Web app, admin dashboard, metadata API, background services, SQLite/EF Core |
+| `src/MiniVault.Coordinator` | Web app, admin dashboard, metadata API, background services, EF Core on PostgreSQL |
 | `src/MiniVault.StorageNode` | TCP block server, local block store, heartbeats |
 | `tests/MiniVault.UnitTests` | Protocol framing, checksums, placement and validation |
 | `tests/MiniVault.IntegrationTests` | In-process Coordinator + 3 nodes, API, web app and dashboard workflows |
@@ -74,8 +74,18 @@ MINIVAULT_ADMIN_PASSWORD=change-me
 MINIVAULT_JWT_SIGNING_KEY=change-me-to-a-random-key-with-at-least-32-characters
 MINIVAULT_CLUSTER_SECRET=change-me-to-a-random-cluster-secret
 MINIVAULT_MONITORING_TOKEN=change-me-to-a-random-monitoring-token
+MINIVAULT_POSTGRES_PASSWORD=change-me-to-a-random-database-password
 EOF
 ```
+
+Compose runs PostgreSQL 18 for the Coordinator's metadata; it is reachable only inside the
+Compose network.
+
+**Upgrading from a SQLite-based version (before milestone 04).** Existing SQLite metadata is not
+migrated ([ADR-0006](docs/decisions/0006-sqlite-now-postgresql-in-m4.md)); start from an empty
+cluster. `docker compose down -v` removes the old volumes (accounts, files and blocks included),
+then add `MINIVAULT_POSTGRES_PASSWORD` to `.env` and start again. The old `coordinator-data`
+volume is no longer used.
 
 Then start:
 
@@ -308,7 +318,7 @@ variables (double underscores separate sections) or user secrets:
 
 | Setting | Meaning |
 |---|---|
-| `ConnectionStrings__Default` | SQLite connection string |
+| `ConnectionStrings__Default` | PostgreSQL connection string (required), e.g. `Host=localhost;Database=minivault;Username=minivault;Password=…`. Migrations are applied at startup |
 | `Cluster__SharedSecret` | Shared secret for node registration and heartbeats |
 | `Cluster__ReplicationFactor` | Replica count per block (default `2`) |
 | `Cluster__BlockSizeBytes` | Block size (default `4194304`) |
@@ -372,13 +382,16 @@ and shared contracts.
 dotnet test MiniVault.slnx
 ```
 
-The suite currently contains 38 tests:
+Tests need Docker: integration and cluster tests start one PostgreSQL 18 container
+(Testcontainers) per test run and give each test class its own database.
 
-- **29 unit tests** for framing, checksums, placement, validation and protocol behavior.
-- **8 integration tests** running a real Coordinator and three in-process nodes against temporary
-  SQLite and block directories: single/multi-block upload, empty files, ownership isolation,
-  deletion, restart recovery, dashboard login and admin access control.
-- **1 cluster test** that stops a node, waits for failure detection and automatic repair, and
+- **Unit tests** for framing, checksums, placement, validation, the storage engine (including
+  simulated power loss), the transfer client and the metadata state machines.
+- **Integration tests** running a real Coordinator and three in-process nodes: uploads and
+  downloads, ownership isolation, deletion, node and Coordinator restarts, node networking,
+  idempotent upload initiation, a metadata database outage, and schema, constraint and
+  concurrency tests directly against PostgreSQL.
+- **A cluster test** that stops a node, waits for failure detection and automatic repair, and
   verifies a failover download still matches the original content.
 
 ## Limitations
@@ -390,5 +403,4 @@ MiniVault is an MVP and deliberately small:
 - Browser uploads and downloads pass through the Coordinator, which bounds throughput.
 - No encryption at rest, per-block deduplication or erasure coding.
 - The Compose setup terminates plain HTTP; production deployments need TLS and secret management.
-- SQLite is suitable for a single Coordinator; a larger deployment would move metadata to a
-  server database.
+- The Coordinator applies database migrations at startup; there is no separate migration step.

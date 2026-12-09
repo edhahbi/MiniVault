@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using MiniVault.Coordinator.Infrastructure.Persistence;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -15,34 +16,38 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207001747_InitialCreate";
+    public override string LastMigrationId => "20261209200739_MetadataConstraints";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+        modelBuilder
+            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
+        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Files.Block", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Checksum")
                     .HasMaxLength(64)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(64)");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("FileId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<int>("Index")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("integer");
 
                 b.Property<int>("Size")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("integer");
 
                 b.HasKey("Id");
 
@@ -55,47 +60,55 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Files.BlockReplica", b =>
             {
                 b.Property<Guid>("BlockId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("StorageNodeId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("State")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
-                b.Property<long?>("VerifiedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset?>("VerifiedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.HasKey("BlockId", "StorageNodeId");
 
                 b.HasIndex("StorageNodeId");
 
-                b.ToTable("BlockReplicas");
+                b.ToTable("BlockReplicas", t =>
+                    {
+                        t.HasCheckConstraint("CK_BlockReplicas_State", "\"State\" IN ('Healthy', 'Suspected', 'Missing', 'Copying')");
+                    });
             });
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Files.DirectoryEntry", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(255)");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<Guid?>("ParentDirectoryId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.HasKey("Id");
+
+                b.HasIndex("OwnerId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_DirectoryEntries_OwnerId_Root")
+                    .HasFilter("\"ParentDirectoryId\" IS NULL");
 
                 b.HasIndex("ParentDirectoryId");
 
@@ -109,109 +122,141 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("ContentHash")
                     .HasMaxLength(64)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(64)");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(255)");
 
                 b.Property<Guid>("OwnerId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("ParentDirectoryId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<long>("Size")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("bigint");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
-                b.Property<long>("UpdatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
 
                 b.HasKey("Id");
 
                 b.HasIndex("ParentDirectoryId");
 
+                b.HasIndex("Status", "CreatedAt");
+
                 b.HasIndex("OwnerId", "ParentDirectoryId", "Name")
                     .IsUnique();
 
-                b.ToTable("Files");
+                b.ToTable("Files", t =>
+                    {
+                        t.HasCheckConstraint("CK_Files_Status", "\"Status\" IN ('Uploading', 'Available', 'Deleting', 'Failed')");
+                    });
             });
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Files.UploadOperation", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
-                b.Property<long?>("CompletedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Error")
                     .HasMaxLength(1024)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(1024)");
 
                 b.Property<Guid>("FileId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
+
+                b.Property<string>("IdempotencyKey")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("RequestHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
                 b.HasKey("Id");
 
                 b.HasIndex("FileId")
                     .IsUnique();
 
-                b.ToTable("UploadOperations");
+                b.HasIndex("OwnerId", "IdempotencyKey")
+                    .IsUnique()
+                    .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                b.HasIndex("Status", "CreatedAt");
+
+                b.ToTable("UploadOperations", t =>
+                    {
+                        t.HasCheckConstraint("CK_UploadOperations_Status", "\"Status\" IN ('Pending', 'Committing', 'Completed', 'Failed')");
+                    });
             });
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Nodes.PendingDeletion", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<int>("Attempts")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("integer");
 
                 b.Property<Guid>("BlockId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Error")
                     .HasMaxLength(1024)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(1024)");
 
-                b.Property<long?>("LastAttemptAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset?>("LastAttemptAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("StorageNodeId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.HasKey("Id");
 
-                b.HasIndex("BlockId");
-
                 b.HasIndex("StorageNodeId");
+
+                b.HasIndex("BlockId", "StorageNodeId")
+                    .IsUnique();
 
                 b.ToTable("PendingDeletions");
             });
@@ -220,31 +265,31 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("BlockId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
-                b.Property<long?>("CompletedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("DestinationNodeId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Error")
                     .HasMaxLength(1024)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(1024)");
 
                 b.Property<Guid>("SourceNodeId")
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
                 b.HasKey("Id");
 
@@ -254,74 +299,81 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("BlockId", "Status");
 
-                b.ToTable("RepairOperations");
+                b.ToTable("RepairOperations", t =>
+                    {
+                        t.HasCheckConstraint("CK_RepairOperations_Status", "\"Status\" IN ('Pending', 'Copying', 'Completed', 'Failed')");
+                    });
             });
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Nodes.StorageNode", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
                 b.Property<int>("BlockCount")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("integer");
 
                 b.Property<long>("CapacityBytes")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("bigint");
 
                 b.Property<string>("Host")
                     .IsRequired()
                     .HasMaxLength(255)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(255)");
 
-                b.Property<long>("LastHeartbeatAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("LastHeartbeatAt")
+                    .IsConcurrencyToken()
+                    .HasColumnType("timestamp with time zone");
 
-                b.Property<long>("RegisteredAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("RegisteredAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
                 b.Property<int>("TcpPort")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("integer");
 
                 b.Property<long>("UsedBytes")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
-                b.ToTable("StorageNodes");
+                b.ToTable("StorageNodes", t =>
+                    {
+                        t.HasCheckConstraint("CK_StorageNodes_Status", "\"Status\" IN ('Healthy', 'Suspect', 'Offline', 'Draining')");
+                    });
             });
 
         modelBuilder.Entity("MiniVault.Coordinator.Domain.Users.User", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("TEXT");
+                    .HasColumnType("uuid");
 
-                b.Property<long>("CreatedAt")
-                    .HasColumnType("INTEGER");
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<bool>("IsAdmin")
-                    .HasColumnType("INTEGER");
+                    .HasColumnType("boolean");
 
                 b.Property<string>("NormalizedUsername")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
                 b.Property<string>("PasswordHash")
                     .IsRequired()
                     .HasMaxLength(512)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(512)");
 
                 b.Property<string>("Username")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("TEXT");
+                    .HasColumnType("character varying(32)");
 
                 b.HasKey("Id");
 
@@ -399,6 +451,12 @@ partial class CoordinatorDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("MiniVault.Coordinator.Domain.Files.FileEntry", "File")
                     .WithOne("Upload")
                     .HasForeignKey("MiniVault.Coordinator.Domain.Files.UploadOperation", "FileId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("MiniVault.Coordinator.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 

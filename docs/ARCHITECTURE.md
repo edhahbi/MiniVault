@@ -12,7 +12,7 @@ Coordinator may later become a replicated service (M8).
 
 ```text
  Browser / CLI ──HTTP (cookie or JWT)──▶ Coordinator ──EF Core──▶ Metadata DB
-                                          │    ▲                  (SQLite → PostgreSQL, M4)
+                                          │    ▲                  (PostgreSQL)
                      TCP VLT1 (PutBlock,  │    │ HTTP register / heartbeat
                      GetBlock, DeleteBlock,│    │ (X-Cluster-Secret)
                      CopyBlock, Ping)     ▼    │
@@ -200,7 +200,7 @@ Every 30 s `CleanupService`:
 | Public API | ASP.NET Core minimal APIs, JSON, ProblemDetails ([ADR-0004](decisions/0004-rest-api-and-binary-tcp-protocol.md)) |
 | Web UI | Blazor Web App (interactive server), SignalR, Chart.js |
 | Node protocol | Binary TCP `VLT1` ([`PROTOCOL.md`](PROTOCOL.md)) |
-| Metadata | EF Core; SQLite now, PostgreSQL in M4 ([ADR-0006](decisions/0006-sqlite-now-postgresql-in-m4.md)) |
+| Metadata | EF Core on PostgreSQL 18 (Npgsql); optimistic concurrency and database constraints ([ADR-0006](decisions/0006-sqlite-now-postgresql-in-m4.md), [ADR-0012](decisions/0012-metadata-concurrency-and-idempotency.md)) |
 | Byte storage | Local filesystem, one file per block |
 | Auth | JWT bearer (API), cookies (web), cluster shared secret (nodes) |
 | Telemetry | Structured `ILogger` logs; Prometheus overlay. OpenTelemetry in M11 (G-13) |
