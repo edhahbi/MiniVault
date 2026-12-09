@@ -85,7 +85,8 @@ public sealed class HeartbeatService : BackgroundService
             tcpServer.ListeningPort,
             store.CapacityBytes,
             store.UsedBytes,
-            store.BlockIds.ToArray());
+            store.BlockIds.ToArray(),
+            options.MaxBlockSizeBytes);
 
         try
         {

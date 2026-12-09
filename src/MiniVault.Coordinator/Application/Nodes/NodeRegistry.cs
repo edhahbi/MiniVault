@@ -46,6 +46,20 @@ public sealed class NodeRegistry(
                 400);
         }
 
+        var blockSizeBytes = clusterOptions.Value.BlockSizeBytes;
+        if (request.MaxBlockSizeBytes < blockSizeBytes)
+        {
+            // A node that cannot accept a full block would fail every PutBlock (G-11). A node
+            // only heartbeats after it registers, so a rejected node is never used for placement.
+            CoordinatorLog.NodeBlockSizeRejected(logger, request.NodeId, request.MaxBlockSizeBytes, blockSizeBytes);
+            return ServiceResult<NodeRegistrationResponse>.Fail(
+                "nodes.block-size-unsupported",
+                $"The node accepts blocks of at most {request.MaxBlockSizeBytes} bytes, "
+                + $"but the cluster block size is {blockSizeBytes} bytes. "
+                + "Raise Node:MaxBlockSizeBytes (and Node:MaxPayloadBytes) on the node.",
+                400);
+        }
+
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
         var now = timeProvider.GetUtcNow();

@@ -148,7 +148,10 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
         }
     }
 
-    public async Task<NodeHandle> StartNodeAsync(Guid nodeId, string dataDirectory)
+    public async Task<NodeHandle> StartNodeAsync(
+        Guid nodeId,
+        string dataDirectory,
+        IReadOnlyDictionary<string, string?>? settingOverrides = null)
     {
         var host = StorageNodeApp.BuildHost(
             [],
@@ -167,6 +170,11 @@ public sealed class MiniVaultClusterFixture : IAsyncLifetime
                         ["Node:CapacityBytes"] = (64L * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
                         ["Node:MaxBlockSizeBytes"] = (4 * 1024 * 1024).ToString(CultureInfo.InvariantCulture),
                     });
+                if (settingOverrides is not null)
+                {
+                    builder.Configuration.AddInMemoryCollection(settingOverrides);
+                }
+
                 builder.Logging.ClearProviders();
             });
 

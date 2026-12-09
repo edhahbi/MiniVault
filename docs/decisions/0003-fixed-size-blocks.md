@@ -24,6 +24,7 @@ and replicates each block independently.
   rows at R=2). M9 measures this.
 - A TCP frame carries one whole block. Each node validates at start-up that
   `Node:MaxPayloadBytes` (default 8 MiB) is at least `Node:MaxBlockSizeBytes` (default 4 MiB)
-  plus 1,024 bytes. **Gap:** nothing checks that the Coordinator's `Cluster:BlockSizeBytes` fits
-  each node's `Node:MaxBlockSizeBytes`; a mismatch fails every `PutBlock` at upload time.
-  Registration should reject or report the mismatch (M3).
+  plus 1,024 bytes. Since M3, a node sends its `Node:MaxBlockSizeBytes` when it registers, and
+  the Coordinator rejects it with `nodes.block-size-unsupported` if that is below
+  `Cluster:BlockSizeBytes` (closed G-11). Rejecting, rather than accepting and warning, keeps a
+  node that would fail every `PutBlock` out of placement.

@@ -76,4 +76,7 @@ internal static partial class CoordinatorLog
 
     [LoggerMessage(EventId = 2024, Level = LogLevel.Information, Message = "Streamed download completed for file {FileId} ({Size} bytes, {BlockCount} blocks).")]
     public static partial void StreamDownloadCompleted(ILogger logger, Guid fileId, long size, int blockCount);
+
+    [LoggerMessage(EventId = 2025, Level = LogLevel.Warning, Message = "Rejected registration of node {NodeId}: it accepts blocks up to {NodeMaxBlockSizeBytes} bytes but the cluster block size is {ClusterBlockSizeBytes} bytes.")]
+    public static partial void NodeBlockSizeRejected(ILogger logger, Guid nodeId, int nodeMaxBlockSizeBytes, int clusterBlockSizeBytes);
 }

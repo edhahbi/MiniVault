@@ -1,6 +1,6 @@
 # Implementation Baseline and Gap Register
 
-**As of:** 2026-12-09, Milestone 02 (all 90 automated tests passing).
+**As of:** 2026-12-09, Milestone 03 (all 101 automated tests passing).
 
 This file records what MiniVault implements today against this specification pack
 ([ADR-0001](decisions/0001-specs-describe-existing-minivault.md)). Each requirement that is not
@@ -23,7 +23,7 @@ of its gaps is open.
 | Cleanup | Stale uploads (`Pending` > 30 min) and pending replica deletions retried every 30 s |
 | Security | Accounts, password hashing, JWT (API) and cookie (web) auth, admin role, owner-scoped queries, rate-limited login and registration, node host allow-list |
 | Operations | `/health/live`, `/health/ready` (token protected), admin dashboard with SignalR, Prometheus/Grafana/blackbox overlay, Docker Compose with `.env` secrets |
-| Tests | 77 unit (including 27 storage-engine tests), 12 integration (in-process Coordinator + 3 nodes), 1 cluster test (node stop → repair → download) |
+| Tests | 81 unit (including 27 storage-engine and 4 transfer-client tests), 19 integration (in-process Coordinator + 3 nodes), 1 cluster test (node stop → repair → download) |
 
 ## 2. Milestone status
 
@@ -31,7 +31,7 @@ of its gaps is open.
 |---|---|---|
 | M1 Foundation | This change | Pack aligned with the codebase; ADR-0001 to ADR-0011 |
 | M2 Single-node engine | Done | fsync before acknowledgement (G-01 closed), storage I/O behind `IBlockFileSystem`, disk-full and I/O errors returned as results, engine tests including simulated power loss; one block in memory per operation (ADR-0003) |
-| M3 Nodes and networking | Mostly done | Separate processes, registration, heartbeats, Compose with 3 nodes; G-11 open; protocol is TCP, not gRPC (ADR-0004) |
+| M3 Nodes and networking | Done | Separate processes, registration with block-size check (G-11 closed), heartbeats, deadline and shutdown tests, Compose cluster verified with three real node processes; protocol is TCP, not gRPC (ADR-0004) |
 | M4 Metadata management | Partial | Entities, unique indexes, owner scoping exist on SQLite; PostgreSQL (G-12), idempotency persistence (G-04), illegal-transition tests open |
 | M5 Distributed operations | Partial | Upload, download, delete work end to end; G-02, G-03, G-04, G-15, G-19, G-21, G-23, G-24 open |
 | M6 Replication | Mostly done | R=2 distinct nodes, failover reads, repair; G-05 open |
@@ -56,7 +56,7 @@ of its gaps is open.
 | G-08 | Blocks on a node with no metadata record (orphans from crashes) are never garbage-collected | FAILURE_MODEL §2 | M7 |
 | G-09 | TCP `PutBlock`, `GetBlock` and `Ping` are unauthenticated | PRODUCT_REQUIREMENTS §6, ADR-0004 | M10 |
 | G-10 | Nodes share one cluster secret; there is no per-node identity and no TLS on HTTP or TCP | M10 scope | M10 |
-| G-11 | The Coordinator's `Cluster:BlockSizeBytes` is not checked against each node's `Node:MaxBlockSizeBytes` | ADR-0003 | M3 |
+| G-11 | ~~The Coordinator's `Cluster:BlockSizeBytes` is not checked against each node's `Node:MaxBlockSizeBytes`~~ **Closed in M3:** registration is rejected with `nodes.block-size-unsupported` | ADR-0003 | M3 ✅ |
 | G-12 | Metadata is in SQLite; PostgreSQL is required from M4 | ADR-0006 | M4 |
 | G-13 | No OpenTelemetry traces or metrics; no correlation ID carried from Coordinator to nodes | M11 scope | M11 |
 | G-14 | Nothing prevents two Coordinators from running against one metadata store | ADR-0008 | M8 |

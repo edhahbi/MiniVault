@@ -6,7 +6,8 @@ public sealed record NodeRegistrationRequest(
     int TcpPort,
     long CapacityBytes,
     long UsedBytes,
-    IReadOnlyList<Guid> BlockIds);
+    IReadOnlyList<Guid> BlockIds,
+    int MaxBlockSizeBytes);
 
 public sealed record NodeRegistrationResponse(
     int ReplicationFactor,

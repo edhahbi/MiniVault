@@ -69,10 +69,14 @@ reused with a different meaning. The original pack's upper-case gRPC-style codes
 
 | Route | Body | Response |
 |---|---|---|
-| `POST /api/cluster/nodes/register` | `NodeId`, `Host`, `TcpPort`, `CapacityBytes`, `UsedBytes`, `BlockIds[]` | `ReplicationFactor`, `BlockSizeBytes`, heartbeat interval, suspect and offline thresholds |
+| `POST /api/cluster/nodes/register` | `NodeId`, `Host`, `TcpPort`, `CapacityBytes`, `UsedBytes`, `BlockIds[]`, `MaxBlockSizeBytes` | `ReplicationFactor`, `BlockSizeBytes`, heartbeat interval, suspect and offline thresholds |
 | `POST /api/cluster/nodes/heartbeat` | `NodeId`, `Host`, `TcpPort`, `Timestamp`, `CapacityBytes`, `UsedBytes`, `BlockCount` | `Accepted`, `ServerTime`, `RegistrationRequired` |
 
-Both require `X-Cluster-Secret` (else `401`). Behaviour is in
+Both require `X-Cluster-Secret` (else `401`). Registration is rejected with
+`400 nodes.block-size-unsupported` when `MaxBlockSizeBytes` is below the cluster's
+`BlockSizeBytes`; the node keeps retrying and never heartbeats, so it is never used for placement.
+The node sends `Node:MaxBlockSizeBytes`. Other registration errors: `400 nodes.invalid-id`,
+`400 nodes.invalid-endpoint`. Behaviour is in
 [`ARCHITECTURE.md` §4.4](ARCHITECTURE.md).
 
 ## 4. Block transfer protocol (TCP, `VLT1`)

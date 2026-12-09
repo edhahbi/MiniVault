@@ -144,7 +144,7 @@ Clients cannot change metadata except through the API.
 | Wrong secret or disallowed host | `401`; node retries | Same |
 | Block ID present but bytes corrupt or truncated | Replica marked `Healthy` anyway | Verify size and checksum before marking `Healthy` (G-06) |
 | Blocks on disk with no metadata (orphans) | Ignored forever | Reconcile and delete orphans after a safety window (G-08) |
-| Node block-size limit below Coordinator block size | Accepted; every `PutBlock` to it fails | Reject or report at registration (G-11) |
+| Node block-size limit below Coordinator block size | Registration rejected with `400 nodes.block-size-unsupported`; the node retries and is never placed | Same (G-11 closed in M3) |
 
 ### 4.5 Failure detection and repair
 
