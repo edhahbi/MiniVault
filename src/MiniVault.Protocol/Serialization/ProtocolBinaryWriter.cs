@@ -30,13 +30,6 @@ public sealed class ProtocolBinaryWriter
         buffer.Advance(sizeof(int));
     }
 
-    public void WriteUInt32(uint value)
-    {
-        var span = buffer.GetSpan(sizeof(uint));
-        BinaryPrimitives.WriteUInt32BigEndian(span, value);
-        buffer.Advance(sizeof(uint));
-    }
-
     public void WriteInt64(long value)
     {
         var span = buffer.GetSpan(sizeof(long));

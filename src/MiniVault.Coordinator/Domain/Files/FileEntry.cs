@@ -50,15 +50,4 @@ public sealed class FileEntry
         Status = FileStatus.Deleting;
         UpdatedAt = now;
     }
-
-    public void MarkFailed(string? reason, DateTimeOffset now)
-    {
-        if (Status is FileStatus.Available or FileStatus.Deleting)
-        {
-            throw new InvalidOperationException($"Cannot fail a file while it is {Status}.");
-        }
-
-        Status = FileStatus.Failed;
-        UpdatedAt = now;
-    }
 }

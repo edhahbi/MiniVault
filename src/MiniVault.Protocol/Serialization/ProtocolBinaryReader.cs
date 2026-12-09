@@ -34,14 +34,6 @@ public sealed class ProtocolBinaryReader(ReadOnlyMemory<byte> payload)
         return value;
     }
 
-    public uint ReadUInt32()
-    {
-        EnsureAvailable(sizeof(uint));
-        var value = BinaryPrimitives.ReadUInt32BigEndian(payload.Span.Slice(position, sizeof(uint)));
-        position += sizeof(uint);
-        return value;
-    }
-
     public long ReadInt64()
     {
         EnsureAvailable(sizeof(long));

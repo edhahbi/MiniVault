@@ -6,8 +6,6 @@ public readonly record struct BlockRange(int Index, long Offset, int Length);
 /// <summary>Deterministic fixed-size block splitting shared by the Coordinator and the CLI.</summary>
 public static class BlockLayout
 {
-    public const int DefaultBlockSizeBytes = 4 * 1024 * 1024;
-
     public static IReadOnlyList<BlockRange> Split(long fileSize, int blockSizeBytes)
     {
         if (fileSize < 0)
@@ -41,9 +39,6 @@ public static class BlockLayout
 
         return blocks;
     }
-
-    public static int GetBlockCount(long fileSize, int blockSizeBytes) =>
-        Split(fileSize, blockSizeBytes).Count;
 
     public static int GetBlockLength(long fileSize, int blockSizeBytes, int index)
     {

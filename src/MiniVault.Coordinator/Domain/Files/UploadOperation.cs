@@ -23,10 +23,4 @@ public sealed class UploadOperation
         Status = UploadStatus.Completed;
         CompletedAt = now;
     }
-
-    public void MarkFailed(string reason)
-    {
-        Status = UploadStatus.Failed;
-        Error = reason;
-    }
 }

@@ -86,25 +86,6 @@ public sealed class VaultApiClient : IDisposable
             null,
             cancellationToken);
 
-    public Task<UploadPlanResponse> InitiateUploadAsync(
-        UploadInitiateRequest request,
-        CancellationToken cancellationToken) =>
-        SendAsync<UploadPlanResponse>(
-            HttpMethod.Post,
-            "/api/files/upload/initiate",
-            request,
-            cancellationToken);
-
-    public Task<FileResponse> CompleteUploadAsync(
-        Guid uploadId,
-        UploadCompleteRequest request,
-        CancellationToken cancellationToken) =>
-        SendAsync<FileResponse>(
-            HttpMethod.Post,
-            $"/api/files/upload/{uploadId:D}/complete",
-            request,
-            cancellationToken);
-
     public Task<DownloadPlanResponse> GetDownloadPlanAsync(
         Guid fileId,
         CancellationToken cancellationToken) =>

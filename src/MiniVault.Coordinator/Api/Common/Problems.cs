@@ -17,17 +17,8 @@ public static class Problems
     public static ProblemHttpResult Unauthorized(string detail = "Authentication is required.") =>
         Create(StatusCodes.Status401Unauthorized, "unauthorized", detail);
 
-    public static ProblemHttpResult Forbidden(string detail = "You do not have access to this resource.") =>
-        Create(StatusCodes.Status403Forbidden, "forbidden", detail);
-
     public static ProblemHttpResult NotFound(string detail = "The requested resource was not found.") =>
         Create(StatusCodes.Status404NotFound, "not-found", detail);
-
-    public static ProblemHttpResult Conflict(string code, string detail) =>
-        Create(StatusCodes.Status409Conflict, code, detail);
-
-    public static ProblemHttpResult Unavailable(string code, string detail) =>
-        Create(StatusCodes.Status503ServiceUnavailable, code, detail);
 
     public static ProblemHttpResult Internal(string detail = "An unexpected error occurred.") =>
         Create(StatusCodes.Status500InternalServerError, "internal-error", detail);
