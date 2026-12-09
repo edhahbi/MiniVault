@@ -1,7 +1,9 @@
+using System.Text;
+
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using System.Text;
+
 using MiniVault.Coordinator.Configuration;
 
 namespace MiniVault.Coordinator.Security;

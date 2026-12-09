@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
+
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Application.Metrics;
 using MiniVault.Coordinator.Configuration;
 

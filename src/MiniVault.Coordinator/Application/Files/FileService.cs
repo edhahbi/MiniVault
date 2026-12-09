@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+
 using MiniVault.Coordinator.Application.Common;
 using MiniVault.Coordinator.Application.Directories;
 using MiniVault.Coordinator.Infrastructure.Persistence;

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Api.Common;
 using MiniVault.Coordinator.Application.Metrics;
 using MiniVault.Coordinator.Application.Nodes;

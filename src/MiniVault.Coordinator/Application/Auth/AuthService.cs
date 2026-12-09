@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+
 using MiniVault.Coordinator.Application.Common;
 using MiniVault.Coordinator.Domain.Files;
 using MiniVault.Coordinator.Domain.Users;

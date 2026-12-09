@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Application.Common;
 using MiniVault.Coordinator.Configuration;
 using MiniVault.Coordinator.Domain.Nodes;

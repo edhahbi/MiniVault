@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+
 using MiniVault.Coordinator.Application.Auth;
 
 namespace MiniVault.Coordinator.Infrastructure.Persistence;

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+
 using Microsoft.Extensions.Options;
 
 using MiniVault.Protocol.Endpoints;

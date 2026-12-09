@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+
 using MiniVault.Protocol.Contracts;
 using MiniVault.StorageNode.Blocks;
 using MiniVault.StorageNode.Configuration;

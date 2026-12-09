@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+
 using MiniVault.Protocol.Tcp;
 
 namespace MiniVault.UnitTests.Protocol;

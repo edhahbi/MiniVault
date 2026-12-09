@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+
 using MiniVault.StorageNode.Configuration;
 
 namespace MiniVault.StorageNode.Heartbeat;

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+
 using MiniVault.Protocol.Contracts;
 
 namespace MiniVault.TestSupport;

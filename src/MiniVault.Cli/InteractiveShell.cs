@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+
 using MiniVault.Protocol.Checksums;
 using MiniVault.Protocol.Contracts;
 

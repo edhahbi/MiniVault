@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
+
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Configuration;
 
 namespace MiniVault.Coordinator.Api.Common;

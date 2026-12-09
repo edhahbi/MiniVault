@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Application.Maintenance;
 using MiniVault.Coordinator.Configuration;
 

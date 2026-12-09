@@ -1,7 +1,9 @@
 using System.Threading.RateLimiting;
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+
 using MiniVault.Coordinator.Api.Endpoints;
 using MiniVault.Coordinator.Application.Auth;
 using MiniVault.Coordinator.Application.Dashboard;

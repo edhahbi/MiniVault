@@ -1,5 +1,7 @@
 using System.Security.Claims;
+
 using Microsoft.Net.Http.Headers;
+
 using MiniVault.Coordinator.Api.Common;
 using MiniVault.Coordinator.Application.Files;
 using MiniVault.Protocol.Contracts;
