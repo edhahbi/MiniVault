@@ -67,8 +67,8 @@ and delete files without knowing which storage nodes hold them.
   consistency and failure analysis.
 - The policy in force is visible in configuration and documentation.
 - The system never acknowledges a write as durable before the bytes and metadata are durably
-  persisted under the documented storage contract. **Today nodes do not fsync, so this holds
-  for process crashes but not for power loss (G-01, closed in M2).**
+  persisted under the documented storage contract (nodes fsync each block and its directory
+  before acknowledging, ADR-0007).
 
 ## 6. Non-functional requirements
 

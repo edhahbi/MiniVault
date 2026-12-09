@@ -50,7 +50,9 @@ resolves orphaned data.
   acknowledged.
 - **Crash after writing, before acknowledging:** the block is on disk, the Coordinator saw a
   failure, the upload fails; the block becomes an orphan removed by stale-upload cleanup.
-- **Power loss after acknowledging:** the block may be lost because nodes do not fsync (G-01).
+- **Power loss after acknowledging:** the block survives: it was fsynced and its directory
+  entry synced before `Ok` (ADR-0007).
+- **Power loss before acknowledging:** at most a temporary file remains; start-up deletes it.
 - **Unreachable during a read:** the Coordinator tries the next replica.
 - **Returns with local data:** re-registration matches block IDs (G-06, G-07).
 
@@ -71,7 +73,8 @@ two Coordinators are started by mistake, G-14).
 - Required: a mismatch marks the replica `Corrupt`, schedules repair from a verified replica,
   and reports data loss explicitly when no verified replica remains (G-05). Periodic
   verification (scrubbing) finds corruption before a read does (M6).
-- **Disk full:** `PutBlock` answers `InsufficientSpace`; the upload fails with
+- **Disk full:** a real `ENOSPC` (or `EDQUOT`) during a write is mapped to `InsufficientSpace`,
+  the temporary file is removed, and `PutBlock` answers `InsufficientSpace`; the upload fails with
   `503 uploads.node-write-failed`. Placement already skips nodes without enough reported space.
 
 ### Metadata database failure
@@ -102,7 +105,7 @@ The contract that holds **today** (v0.x):
 
 | Question | Answer |
 |---|---|
-| What does an upload success guarantee? | Every block was checksum-verified and written by `R` distinct nodes, and the metadata transaction committed. It survives a process crash of any one component. It does **not** yet survive power loss on the nodes (G-01, fixed in M2). |
+| What does an upload success guarantee? | Every block was checksum-verified and written by `R` distinct nodes, and the metadata transaction committed. It survives a process crash of any one component, and power loss on the nodes on a supported filesystem (ext4, xfs, btrfs). |
 | How many copies are required? | `R` = `Cluster:ReplicationFactor`, default 2, all acknowledged before commit ([ADR-0007](decisions/0007-durability-and-commit-point.md)). |
 | Are replicas on independent failure domains? | On distinct nodes only. There are no rack or host domains; two nodes on one host share its fate. |
 | What if a node fails right after acknowledgement? | The other `R − 1` replicas serve reads; repair copies the block to another healthy node. With R=2, losing the second node before repair loses the block. |
@@ -127,8 +130,9 @@ at all. No stronger claim is made.
 | Readiness reflects a stopped node | `HealthReady_ReflectsStoppedStorageNode` | M11 ✅ |
 | Another user cannot read or delete a file | `OtherUserCannotReadOrDeleteFile` | M10 ✅ |
 | Partition one node from the Coordinator, then heal | — | M7 |
-| Restart a node with temporary files present | — | M2 |
-| Corrupt bytes on disk; detect on read and on repair | — | M2 (node), M6 (cluster) |
+| Restart a node with temporary files present | `Restart_WithLeftoverTemporaryFiles_DeletesThemAndDoesNotExposeThem` | M2 ✅ |
+| Power loss after and before a node acknowledges | `PutAsync_AcknowledgedBlock_SurvivesPowerLoss`, `PutAsync_PowerLossBeforeContentIsFlushed_ExposesNothingAfterRestart` (simulated filesystem) | M2 ✅ |
+| Corrupt bytes on disk; detect on read and on repair | `GetAsync_BytesCorruptedOnDisk_ReturnsChecksumOfActualBytes` (node never masks corruption) | M2 ✅ (node), M6 (cluster) |
 | Make the metadata database unavailable | — | M4 |
-| Fill a node disk; controlled rejection | — | M2 |
+| Fill a node disk; controlled rejection | `PutAsync_DiskFull_ReturnsInsufficientSpaceAndLeavesNoTemporaryFile`, `IsDiskFull_RealEnospcFromTheRuntime_IsRecognised` (`/dev/full`) | M2 ✅ |
 | Two Coordinators against one database are refused | — | M8 |

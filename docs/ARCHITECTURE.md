@@ -214,18 +214,16 @@ Every 30 s `CleanupService`:
   ([ADR-0005](decisions/0005-coordinator-mediated-data-path.md)).
 - A heartbeat timeout is suspicion, not proof of failure. Destructive actions (deleting replica
   records or data) never follow from a timeout alone.
-- Supported filesystems for the node persistence contract: Linux ext4 and xfs (to be verified
-  in M2). Rename and flush semantics are not assumed on others.
+- Supported filesystems for the node persistence contract: Linux ext4, xfs and btrfs, which honour fsync on files and directories. Windows and other filesystems are unsupported for production.
 - Node persistence boundary: write to `temp/`, fsync the file, rename into place, fsync the
   directory, then answer `Ok` ([ADR-0007](decisions/0007-durability-and-commit-point.md)).
-  Today the fsync steps are missing (G-01).
 - No unbounded in-memory queues. Background workers process a bounded batch per tick.
 - No database transaction is held open while block bytes are transferred.
 
 ## 7. Evolution path
 
 - M1: align the specification with the codebase (this pack).
-- M2: node persistence contract (fsync), engine tests for restart, corruption and disk full.
+- M2 (done): node persistence contract (fsync), engine tests for restart, corruption and disk full.
 - M3: node/Coordinator configuration checks; protocol hardening.
 - M4: PostgreSQL, idempotency storage, transition enforcement.
 - M5: failed-upload handling, idempotent API, delete sweep, end-to-end integrity.

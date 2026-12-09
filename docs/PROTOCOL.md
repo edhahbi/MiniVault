@@ -128,8 +128,9 @@ Each request gets exactly one `Response` frame with the same request id.
 
 - **`PutBlock`** is idempotent: storing the same id with the same bytes again answers `Ok`. The
   node verifies the checksum before writing and answers `Ok` only after the persistence
-  boundary in [ADR-0007](decisions/0007-durability-and-commit-point.md) (fsync missing today,
-  G-01).
+  boundary in [ADR-0007](decisions/0007-durability-and-commit-point.md): block fsynced, renamed,
+  directory fsynced. A full disk answers `InsufficientSpace`; any other local I/O failure answers
+  `InternalError` with the fixed message "Storage I/O error.", never a path.
 - **`GetBlock`** returns the stored bytes and their checksum, computed on read. The caller
   verifies them against metadata.
 - **`DeleteBlock`** is idempotent.

@@ -1,6 +1,6 @@
 # Implementation Baseline and Gap Register
 
-**As of:** 2026-12-09, commit `7a57b5d` (all 63 automated tests passing).
+**As of:** 2026-12-09, Milestone 02 (all 90 automated tests passing).
 
 This file records what MiniVault implements today against this specification pack
 ([ADR-0001](decisions/0001-specs-describe-existing-minivault.md)). Each requirement that is not
@@ -23,14 +23,14 @@ of its gaps is open.
 | Cleanup | Stale uploads (`Pending` > 30 min) and pending replica deletions retried every 30 s |
 | Security | Accounts, password hashing, JWT (API) and cookie (web) auth, admin role, owner-scoped queries, rate-limited login and registration, node host allow-list |
 | Operations | `/health/live`, `/health/ready` (token protected), admin dashboard with SignalR, Prometheus/Grafana/blackbox overlay, Docker Compose with `.env` secrets |
-| Tests | 50 unit, 12 integration (in-process Coordinator + 3 nodes), 1 cluster test (node stop → repair → download) |
+| Tests | 77 unit (including 27 storage-engine tests), 12 integration (in-process Coordinator + 3 nodes), 1 cluster test (node stop → repair → download) |
 
 ## 2. Milestone status
 
 | Milestone | Status | Notes |
 |---|---|---|
 | M1 Foundation | This change | Pack aligned with the codebase; ADR-0001 to ADR-0011 |
-| M2 Single-node engine | Partial | Temp file + rename, checksum, restart scan exist; no fsync (G-01), whole block buffered in memory by design (ADR-0003) |
+| M2 Single-node engine | Done | fsync before acknowledgement (G-01 closed), storage I/O behind `IBlockFileSystem`, disk-full and I/O errors returned as results, engine tests including simulated power loss; one block in memory per operation (ADR-0003) |
 | M3 Nodes and networking | Mostly done | Separate processes, registration, heartbeats, Compose with 3 nodes; G-11 open; protocol is TCP, not gRPC (ADR-0004) |
 | M4 Metadata management | Partial | Entities, unique indexes, owner scoping exist on SQLite; PostgreSQL (G-12), idempotency persistence (G-04), illegal-transition tests open |
 | M5 Distributed operations | Partial | Upload, download, delete work end to end; G-02, G-03, G-04, G-15, G-19, G-21, G-23, G-24 open |
@@ -46,7 +46,7 @@ of its gaps is open.
 
 | ID | Gap | Requirement source | Milestone |
 |---|---|---|---|
-| G-01 | Nodes acknowledge `PutBlock` without fsyncing the block file or its directory; acknowledged blocks can be lost on power failure | PRODUCT_REQUIREMENTS §5, ADR-0007 | M2 |
+| G-01 | ~~Nodes acknowledge `PutBlock` without fsyncing the block file or its directory~~ **Closed in M2:** block and directory are fsynced before `Ok` | PRODUCT_REQUIREMENTS §5, ADR-0007 | M2 ✅ |
 | G-02 | A failed upload is never marked `Failed`: the file stays `Uploading` and keeps its name reserved until stale-upload cleanup (≥ 30 min), so an immediate retry gets `409 uploads.already-exists`. `UploadStatus.Committing`, `UploadStatus.Failed` and `FileStatus.Failed` are never set | DATA_MODEL §3 | M5 |
 | G-03 | A Coordinator crash between "mark `Deleting`" and "remove rows" leaves the file `Deleting` forever; no worker sweeps it | ADR-0011 | M5 |
 | G-04 | Mutating client requests carry no idempotency key; a retried upload after a lost response creates a name conflict instead of returning the original result | PROTOCOL §5 | M4 (storage), M5 (API) |
@@ -70,6 +70,7 @@ of its gaps is open.
 | G-22 | A Coordinator crash during `CopyBlock` leaves the `RepairOperation` in `Copying`; the scan skips blocks with an active operation, so that block is never repaired again. `Cluster:RepairRetryDelaySeconds` is defined but unused | FAILURE_MODEL §2 | M7 |
 | G-23 | `GET /api/files/{id}/download-plan` and `POST /api/files/upload/initiate` return node hosts and TCP ports to clients, although clients never need them ([ADR-0005](decisions/0005-coordinator-mediated-data-path.md)) | PRODUCT_REQUIREMENTS §3, PROTOCOL §2 | M5 |
 | G-24 | Unhandled exceptions (for example, the metadata database is down) return a ProblemDetails `500` without the `code` extension every other error carries | PROTOCOL §2 | M5 |
+| G-25 | ~~A read that raced a write could evict the newly written block from the node's index, dropping it from `UsedBytes` and from the inventory sent at registration~~ **Closed in M2:** the index is only changed under the write lock | ARCHITECTURE §4.4 | M2 ✅ |
 
 ## 4. Open decisions
 

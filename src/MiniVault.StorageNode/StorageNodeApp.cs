@@ -29,6 +29,7 @@ public static class StorageNodeApp
 
         builder.Services.AddSingleton<IValidateOptions<StorageNodeOptions>, StorageNodeOptionsValidator>();
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<IBlockFileSystem, PhysicalBlockFileSystem>();
         builder.Services.AddSingleton<BlockStore>();
         builder.Services.AddSingleton<NodeIdentity>();
 

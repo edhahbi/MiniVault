@@ -231,6 +231,7 @@ public sealed class TcpBlockServer : BackgroundService
             BlockStorePutStatus.AlreadyExists => ProtocolResponse.Error(ProtocolResultCode.AlreadyExists, result.Message ?? "Block already exists."),
             BlockStorePutStatus.ChecksumMismatch => ProtocolResponse.Error(ProtocolResultCode.ChecksumMismatch, result.Message ?? "Checksum mismatch."),
             BlockStorePutStatus.InsufficientSpace => ProtocolResponse.Error(ProtocolResultCode.InsufficientSpace, result.Message ?? "Insufficient space."),
+            BlockStorePutStatus.IOError => ProtocolResponse.Error(ProtocolResultCode.InternalError, result.Message ?? "Storage I/O error."),
             _ => ProtocolResponse.Error(ProtocolResultCode.InvalidRequest, result.Message ?? "Invalid request."),
         };
     }
@@ -241,6 +242,11 @@ public sealed class TcpBlockServer : BackgroundService
     {
         var request = GetBlockRequest.Read(payload);
         var result = await store.GetAsync(request.BlockId, cancellationToken);
+        if (result.Status == BlockStoreGetStatus.IOError)
+        {
+            return ProtocolResponse.Error(ProtocolResultCode.InternalError, "Storage I/O error.");
+        }
+
         if (result.Status != BlockStoreGetStatus.Ok || result.Data is null || result.Checksum is null)
         {
             StorageNodeLog.BlockNotFound(logger, request.BlockId);
@@ -288,6 +294,11 @@ public sealed class TcpBlockServer : BackgroundService
         }
 
         var local = await store.GetAsync(request.BlockId, cancellationToken);
+        if (local.Status == BlockStoreGetStatus.IOError)
+        {
+            return ProtocolResponse.Error(ProtocolResultCode.InternalError, "Storage I/O error.");
+        }
+
         if (local.Status != BlockStoreGetStatus.Ok || local.Data is null || local.Checksum is null)
         {
             StorageNodeLog.BlockNotFound(logger, request.BlockId);

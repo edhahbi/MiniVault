@@ -86,4 +86,13 @@ internal static partial class StorageNodeLog
 
     [LoggerMessage(EventId = 1028, Level = LogLevel.Warning, Message = "Failed to scan block file {Path}.")]
     public static partial void BlockScanError(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(EventId = 1029, Level = LogLevel.Error, Message = "Writing block {BlockId} failed with an I/O error.")]
+    public static partial void BlockWriteFailed(ILogger logger, Guid blockId, Exception exception);
+
+    [LoggerMessage(EventId = 1030, Level = LogLevel.Warning, Message = "Writing block {BlockId} failed: the disk is full.")]
+    public static partial void BlockWriteDiskFull(ILogger logger, Guid blockId);
+
+    [LoggerMessage(EventId = 1031, Level = LogLevel.Error, Message = "Reading block {BlockId} failed with an I/O error.")]
+    public static partial void BlockReadFailed(ILogger logger, Guid blockId, Exception exception);
 }

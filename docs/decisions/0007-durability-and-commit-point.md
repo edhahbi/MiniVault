@@ -23,18 +23,19 @@ acknowledgement before bytes are durably persisted.
   block file has been written to a temporary file, **fsynced**, atomically renamed to its final
   path, and the directory entry fsynced.
 
-## Current gap
+## Implementation (closed in M2)
 
-Today the node calls `FileStream.FlushAsync` and `File.Move` and does **not** fsync the file or
-its directory. An acknowledged block can therefore be lost on power failure or a kernel crash.
-Until M2 closes this, an upload success guarantees: "`R` nodes accepted and wrote the block, and
-it survives a process crash", **not** "it survives power loss". M2 must fix this before any
-durability claim is made.
+Before M2 the node called `FileStream.FlushAsync` and `File.Move` without fsync, so an
+acknowledged block could be lost on power failure (G-01). Since M2, `BlockStore` writes through
+`IBlockFileSystem`: write to `temp/`, `FlushFile` (fsync), rename, `SyncDirectory` (fsync of the
+block directory; new directories are synced into their parents), then `Ok`. Deletes sync the
+directory before answering. `BlockStoreDurabilityTests` checks the ordering against a simulated
+filesystem that drops unsynced writes on power loss; removing either fsync makes them fail.
 
 ## Consequences
 
 - With R=2, an upload fails if fewer than two healthy nodes have enough free space.
 - Losing one node after commit loses no data, provided the surviving replica is intact; repair
   restores R. Losing both replica nodes of a block before repair loses that block.
-- Supported filesystems for the rename-then-fsync contract: Linux ext4 and xfs. Others are
-  unsupported until tested (M2).
+- Supported filesystems for the rename-then-fsync contract: Linux ext4, xfs and btrfs, which honour fsync on files and directories. Windows and other filesystems are unsupported for production. No real power-cut test is
+  run; the guarantee rests on POSIX fsync semantics plus the simulated-filesystem tests.
