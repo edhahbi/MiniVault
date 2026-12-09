@@ -205,10 +205,10 @@ else
     private ClusterMetricsResponse? metrics;
     private IReadOnlyList<ClusterNodeResponse> nodes = [];
 
-    protected override async Task LoadAsync()
+    protected override async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var snapshot = await Metrics.GetMetricsAsync(CancellationToken.None);
-        var nodeSnapshot = await Metrics.GetNodesAsync(CancellationToken.None);
+        var snapshot = await Metrics.GetMetricsAsync(cancellationToken);
+        var nodeSnapshot = await Metrics.GetNodesAsync(cancellationToken);
         metrics = snapshot;
         nodes = nodeSnapshot;
     }

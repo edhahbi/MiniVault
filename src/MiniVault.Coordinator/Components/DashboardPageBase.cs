@@ -7,14 +7,15 @@ namespace MiniVault.Coordinator.Components;
 public abstract class DashboardPageBase : ComponentBase, IAsyncDisposable
 {
     private DotNetObjectReference<DashboardPageBase>? reference;
+    private readonly CancellationTokenSource disposal = new();
     private bool subscribed;
 
     [Inject]
     protected IJSRuntime JS { get; set; } = default!;
 
-    protected abstract Task LoadAsync();
+    protected abstract Task LoadAsync(CancellationToken cancellationToken);
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync() => TryLoadAsync();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -32,9 +33,32 @@ public abstract class DashboardPageBase : ComponentBase, IAsyncDisposable
     [JSInvokable]
     public async Task Refresh()
     {
-        await LoadAsync();
+        if (!await TryLoadAsync())
+        {
+            return;
+        }
+
         await InvokeAsync(StateHasChanged);
         await SafeInvokeAsync("miniVault.refreshIcons");
+    }
+
+    /// <summary>Loads page data; returns false when the page was disposed before or during the load.</summary>
+    private async Task<bool> TryLoadAsync()
+    {
+        if (disposal.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        try
+        {
+            await LoadAsync(disposal.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (disposal.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private async Task SafeInvokeAsync(string identifier, object? argument = null)
@@ -62,6 +86,8 @@ public abstract class DashboardPageBase : ComponentBase, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await disposal.CancelAsync();
+
         if (subscribed && reference is not null)
         {
             try
@@ -75,6 +101,7 @@ public abstract class DashboardPageBase : ComponentBase, IAsyncDisposable
         }
 
         reference?.Dispose();
+        disposal.Dispose();
         GC.SuppressFinalize(this);
     }
 }

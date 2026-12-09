@@ -128,8 +128,8 @@ else
 @code {
     private IReadOnlyList<ClusterNodeResponse>? nodes;
 
-    protected override async Task LoadAsync() =>
-        nodes = await Metrics.GetNodesAsync(CancellationToken.None);
+    protected override async Task LoadAsync(CancellationToken cancellationToken) =>
+        nodes = await Metrics.GetNodesAsync(cancellationToken);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -123,6 +123,6 @@ else
 @code {
     private IReadOnlyList<DashboardFile>? files;
 
-    protected override async Task LoadAsync() =>
-        files = await Queries.GetFilesAsync(CancellationToken.None);
+    protected override async Task LoadAsync(CancellationToken cancellationToken) =>
+        files = await Queries.GetFilesAsync(cancellationToken);
 }

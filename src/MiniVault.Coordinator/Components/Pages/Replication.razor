@@ -203,11 +203,11 @@ else
     private IReadOnlyList<UnderReplicatedBlock> underReplicated = [];
     private IReadOnlyList<RepairMetricResponse> repairs = [];
 
-    protected override async Task LoadAsync()
+    protected override async Task LoadAsync(CancellationToken cancellationToken)
     {
-        var snapshot = await Metrics.GetMetricsAsync(CancellationToken.None);
-        var blocks = await Metrics.GetUnderReplicatedBlocksAsync(CancellationToken.None);
-        var operations = await Metrics.GetRepairsAsync(50, CancellationToken.None);
+        var snapshot = await Metrics.GetMetricsAsync(cancellationToken);
+        var blocks = await Metrics.GetUnderReplicatedBlocksAsync(cancellationToken);
+        var operations = await Metrics.GetRepairsAsync(50, cancellationToken);
 
         metrics = snapshot;
         underReplicated = blocks;
