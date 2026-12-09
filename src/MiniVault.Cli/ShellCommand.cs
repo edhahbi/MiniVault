@@ -20,7 +20,7 @@ public sealed record ShellCommand(string Name, IReadOnlyList<string> Arguments)
 
     private static List<string> Tokenize(string line)
     {
-        var tokens = new List<string>();
+        List<string> tokens = [];
         var current = new StringBuilder();
         var quote = '\0';
         var hasToken = false;

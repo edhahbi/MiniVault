@@ -6,7 +6,7 @@ public sealed class StorageNodeOptionsValidator : IValidateOptions<StorageNodeOp
 {
     public ValidateOptionsResult Validate(string? name, StorageNodeOptions options)
     {
-        var failures = new List<string>();
+        List<string> failures = [];
 
         if (string.IsNullOrWhiteSpace(options.AdvertisedHost))
         {

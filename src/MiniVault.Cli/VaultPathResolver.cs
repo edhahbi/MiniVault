@@ -54,7 +54,7 @@ public static class VaultPathResolver
             return Root;
         }
 
-        var segments = new List<string>();
+        List<string> segments = [];
         foreach (var segment in Split(path.Replace('\\', '/')))
         {
             switch (segment)

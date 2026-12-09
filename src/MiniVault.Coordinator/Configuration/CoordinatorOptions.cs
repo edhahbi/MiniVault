@@ -91,7 +91,7 @@ public sealed class ClusterOptionsValidator : IValidateOptions<ClusterOptions>
 {
     public ValidateOptionsResult Validate(string? name, ClusterOptions options)
     {
-        var failures = new List<string>();
+        List<string> failures = [];
 
         if (options.ReplicationFactor < 1)
         {
@@ -145,7 +145,7 @@ public sealed class JwtOptionsValidator : IValidateOptions<JwtOptions>
 {
     public ValidateOptionsResult Validate(string? name, JwtOptions options)
     {
-        var failures = new List<string>();
+        List<string> failures = [];
 
         if (string.IsNullOrWhiteSpace(options.Issuer))
         {
@@ -177,7 +177,7 @@ public sealed class AdminOptionsValidator : IValidateOptions<AdminOptions>
 {
     public ValidateOptionsResult Validate(string? name, AdminOptions options)
     {
-        var failures = new List<string>();
+        List<string> failures = [];
 
         if (!Application.Common.Validation.IsValidUsername(options.Username))
         {

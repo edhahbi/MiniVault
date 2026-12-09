@@ -168,7 +168,7 @@ internal sealed class VaultFileTransferService(
 
         var plan = planResult.Value;
         var blocks = plan.Blocks.OrderBy(block => block.Index).ToArray();
-        var failures = new List<string>();
+        List<string> failures = [];
 
         foreach (var block in blocks)
         {

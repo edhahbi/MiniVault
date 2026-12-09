@@ -25,7 +25,7 @@ public sealed class DashboardQueryService(IDbContextFactory<CoordinatorDbContext
             .AsNoTracking()
             .ToDictionaryAsync(u => u.Id, u => u.Username, cancellationToken);
 
-        var pathsByOwner = new Dictionary<Guid, DirectoryPaths>();
+        Dictionary<Guid, DirectoryPaths> pathsByOwner = [];
         foreach (var ownerId in files.Select(f => f.OwnerId).Distinct())
         {
             pathsByOwner[ownerId] = await DirectoryPaths.LoadAsync(db, ownerId, cancellationToken);

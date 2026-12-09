@@ -24,7 +24,7 @@ public sealed class DirectoryPaths
             .ToListAsync(cancellationToken);
 
         var byId = directories.ToDictionary(d => d.Id);
-        var resolved = new Dictionary<Guid, string>();
+        Dictionary<Guid, string> resolved = [];
 
         string Resolve(Guid id)
         {

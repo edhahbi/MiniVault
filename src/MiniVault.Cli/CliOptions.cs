@@ -14,7 +14,7 @@ public sealed record CliOptions(
     {
         string? server = null;
         string? session = null;
-        var command = new List<string>();
+        List<string> command = [];
         var showHelp = false;
         var showVersion = false;
         var optionsEnded = false;

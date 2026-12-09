@@ -253,7 +253,7 @@ public sealed class UploadService(
                 409);
         }
 
-        var acks = new Dictionary<(Guid BlockId, Guid NodeId), BlockAck>();
+        Dictionary<(Guid BlockId, Guid NodeId), BlockAck> acks = [];
         foreach (var ack in request.Acks ?? [])
         {
             if (ack.BlockId == Guid.Empty || ack.NodeId == Guid.Empty)
@@ -281,7 +281,7 @@ public sealed class UploadService(
             }
         }
 
-        var expected = new HashSet<(Guid BlockId, Guid NodeId)>();
+        HashSet<(Guid BlockId, Guid NodeId)> expected = [];
         var missing = 0;
         var now = timeProvider.GetUtcNow();
 

@@ -45,7 +45,7 @@ public sealed class FileDeletionService(
         await db.SaveChangesAsync(cancellationToken);
         CoordinatorLog.FileDeleting(logger, file.Id);
 
-        var pending = new List<PendingDeletion>();
+        List<PendingDeletion> pending = [];
         foreach (var block in file.Blocks)
         {
             foreach (var replica in block.Replicas)

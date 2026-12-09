@@ -178,7 +178,7 @@ public sealed class MetricsService(
             .Take(200)
             .ToListAsync(cancellationToken);
 
-        var pathsByOwner = new Dictionary<Guid, DirectoryPaths>();
+        Dictionary<Guid, DirectoryPaths> pathsByOwner = [];
         foreach (var ownerId in blocks
                      .Where(b => b.File is not null)
                      .Select(b => b.File!.OwnerId)
@@ -227,7 +227,7 @@ public sealed class MetricsService(
         IReadOnlyList<RepairOperation> repairs,
         CancellationToken cancellationToken)
     {
-        var pathsByOwner = new Dictionary<Guid, DirectoryPaths>();
+        Dictionary<Guid, DirectoryPaths> pathsByOwner = [];
         foreach (var ownerId in repairs
                      .Where(r => r.Block?.File is not null)
                      .Select(r => r.Block!.File!.OwnerId)
