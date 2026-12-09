@@ -3,4 +3,4 @@ using MiniVault.Coordinator;
 var app = await CoordinatorApp.BuildAsync(args);
 await app.RunAsync();
 
-public partial class Program;
+public sealed partial class Program;
