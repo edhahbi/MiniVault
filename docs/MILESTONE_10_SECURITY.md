@@ -6,16 +6,23 @@ Establish trust boundaries and protect client, node, and operator interfaces.
 ## Scope
 - Require TLS for production RPC.
 - Authenticate nodes and clients using a documented identity mechanism.
-- Implement authorization for object operations and administrative actions.
+- Implement authorization for file and directory operations and administrative actions.
 - Store secrets outside source control and redact them from logs.
-- Validate request sizes, metadata limits, and object identifiers.
+- Validate request sizes, metadata limits, identifiers, and vault paths.
 - Add rate limits and resource quotas where appropriate.
 - Define encryption-at-rest requirements and key-management approach if in scope.
-- Add audit events for sensitive administrative and object operations.
+- Add audit events for sensitive administrative and file operations.
+
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists (ADR-0010): accounts, hashed passwords, JWT and cookie auth, admin role, owner-scoped queries answering `404`, rate-limited login and registration, cluster shared secret and node host allow-list, secrets in `.env`.
+
+Must close: **G-09**, **G-10**; add TLS, per-node identity, audit events and the security test suite. The existing features are hardened and tested, not rebuilt.
 
 ## Acceptance criteria
 - [ ] Unauthenticated requests are rejected.
-- [ ] A client cannot read, overwrite, or delete objects outside its authorization scope.
+- [ ] A client cannot read, overwrite, or delete files or directories outside its authorization scope.
 - [ ] A rogue node cannot register as a trusted storage node.
 - [ ] TLS and certificate/credential rotation are documented and tested.
 - [ ] Secrets and sensitive metadata do not appear in logs.

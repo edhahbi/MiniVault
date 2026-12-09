@@ -12,6 +12,13 @@ Detect suspected failures safely and automate recovery without treating timeouts
 - Schedule bounded, idempotent replica repair.
 - Expose repair backlog and recovery progress.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: configurable heartbeat thresholds, `Healthy`/`Suspect`/`Offline`, exclusion of unhealthy nodes from placement, bounded repair scans.
+
+Must close: **G-06**, **G-07**, **G-08**, **G-17**, **G-18**, **G-22**, and the partition-and-heal failure test.
+
 ## Acceptance criteria
 - [ ] Transient network delay does not permanently remove a node.
 - [ ] Unavailable nodes are not selected for normal reads/writes.

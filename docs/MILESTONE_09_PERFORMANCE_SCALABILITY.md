@@ -8,9 +8,16 @@ Measure bottlenecks and improve throughput while preserving bounded resource usa
 - Measure throughput, P50/P95/P99 latency, CPU, memory, disk, and network.
 - Tune streaming buffer sizes and concurrency from measurements.
 - Apply bounded queues and backpressure to every background pipeline.
-- Evaluate parallel chunk transfers and connection reuse.
+- Evaluate parallel block transfers, direct client-to-node transfer (ADR-0005), and connection reuse.
 - Evaluate placement balancing and capacity-aware scheduling.
 - Set performance regression thresholds for representative workloads.
+
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: bounded per-tick background scans, bounded TCP connections, one block in memory per transfer.
+
+Must close: **G-16** (limit concurrent uploads and Coordinator spool space). Revisit ADR-0005 (Coordinator-relayed data path) with measurements.
 
 ## Acceptance criteria
 - [ ] Benchmarks are reproducible and documented.

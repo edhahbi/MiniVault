@@ -1,5 +1,8 @@
 # Failure Model and Recovery Requirements
 
+Gap IDs refer to [`BASELINE.md`](BASELINE.md). Per-flow failure behaviour is in
+[`ARCHITECTURE.md` §4](ARCHITECTURE.md).
+
 ## 1. Failure assumptions
 
 The system must assume:
@@ -11,79 +14,121 @@ The system must assume:
 - Nodes can restart with stale local state.
 - Disks can return I/O errors or corrupted data.
 - Metadata database connections can fail.
-- Clocks can drift.
+- Clocks can drift. (Liveness uses only Coordinator timestamps, so node clock drift does not
+  affect failure detection.)
 - Two components can temporarily disagree about node health.
 
-The first release does not claim protection against correlated loss of all replicas, malicious administrators, or catastrophic loss of the entire cluster.
+The first release does not protect against correlated loss of all replicas of a block,
+malicious administrators, malicious hosts on the node network before M10, or loss of the whole
+cluster including the metadata database.
 
 ## 2. Failure classes
 
 ### Client failure
-- Client disconnects during upload.
-- Client retries after an uncertain response.
-- Client cancels download.
+- **Disconnect during upload:** the request is cancelled; the spool file is deleted; if
+  planning already ran, the file stays `Uploading` until cleanup (G-02).
+- **Retry after an uncertain response:** today gets `409 uploads.already-exists` (G-04).
+- **Cancelled download:** no state change.
 
-Expected behavior: session remains uncommitted until commit succeeds; retries are idempotent; abandoned sessions expire and are cleaned up.
+Required: sessions stay uncommitted until the commit point; retries with an idempotency key are
+safe; abandoned uploads are cleaned up and free their name.
 
 ### Coordinator failure
-- Coordinator crashes before upload metadata is created.
-- Coordinator crashes after staging but before metadata commit.
-- Coordinator crashes after metadata commit but before replying to client.
+- **Before planning:** nothing persisted.
+- **After planning, before commit:** file `Uploading`, blocks possibly on nodes; stale-upload
+  cleanup removes both after 30 min (G-02).
+- **After commit, before the response:** file is `Available`; the client cannot learn this
+  except by looking the file up (G-04).
+- **During delete:** file left `Deleting` (G-03).
+- **During repair:** repair operation stuck (G-22).
 
-Expected behavior: durable metadata and idempotency keys allow the client to query/retry; reconciliation resolves staged/orphaned data.
+Required: durable metadata and idempotency keys let clients retry safely; reconciliation
+resolves orphaned data.
 
 ### Storage-node failure
-- Node crashes during write.
-- Node crashes after flush but before acknowledgement.
-- Node becomes unreachable during read.
-- Node returns with local data.
+- **Crash during a write:** the block is in `temp/`; it is deleted at restart and never
+  acknowledged.
+- **Crash after writing, before acknowledging:** the block is on disk, the Coordinator saw a
+  failure, the upload fails; the block becomes an orphan removed by stale-upload cleanup.
+- **Power loss after acknowledging:** the block may be lost because nodes do not fsync (G-01).
+- **Unreachable during a read:** the Coordinator tries the next replica.
+- **Returns with local data:** re-registration matches block IDs (G-06, G-07).
 
-Expected behavior: incomplete staged data is not treated as committed; reads may fail over to another healthy replica; returning nodes are reconciled before being trusted.
+Required: incomplete data is never treated as committed; reads fail over; returning nodes are
+reconciled before they are trusted.
 
 ### Network partition
-A node may be unreachable from the coordinator but still running. Do not immediately delete its metadata or assume its data is gone. Avoid conflicting writes and unsafe membership changes.
+A node cut off from the Coordinator but still running becomes `Suspect`, then `Offline`. Its
+replica records are kept (`Missing`), and its data is not deleted. Repair creates copies
+elsewhere. When the partition heals the node's copies are not reused and the extra copies are
+not trimmed (G-07). There is only one Coordinator, so there are no conflicting writers (until
+two Coordinators are started by mistake, G-14).
 
-### Disk failure/corruption
-Checksum mismatch marks a replica `Corrupt`. Do not serve it as healthy. Repair from a verified replica if one exists. If no verified replica remains, report data loss explicitly.
+### Disk failure and corruption
+- **Write path:** a node rejects a block whose bytes do not match the checksum.
+- **Read path:** the Coordinator verifies every block it reads; a corrupt replica is skipped.
+- **Repair path:** the source node verifies its copy before sending.
+- Required: a mismatch marks the replica `Corrupt`, schedules repair from a verified replica,
+  and reports data loss explicitly when no verified replica remains (G-05). Periodic
+  verification (scrubbing) finds corruption before a read does (M6).
+- **Disk full:** `PutBlock` answers `InsufficientSpace`; the upload fails with
+  `503 uploads.node-write-failed`. Placement already skips nodes without enough reported space.
 
 ### Metadata database failure
-The coordinator must fail closed for operations whose correctness depends on metadata. It must not invent object placement or acknowledge commits without durable metadata.
+The Coordinator fails closed: API calls return a ProblemDetails `500` (without a `code`
+extension today, G-24), background workers log and retry on their next tick, and nothing is
+committed or placed without the database.
 
 ## 3. Recovery mechanisms
 
-- Idempotent RPCs and operation IDs.
-- Upload-session expiration.
-- Startup reconciliation.
-- Periodic replica verification.
-- Under-replication repair.
-- Bounded retry with backoff and jitter.
-- Node drain and graceful shutdown.
-- Explicit repair/restore procedures.
-- Backups and tested metadata restoration.
+| Mechanism | Status |
+|---|---|
+| Idempotent node commands (`PutBlock`, `DeleteBlock`, `CopyBlock`) | ✅ |
+| Idempotent upload completion per upload id | ✅ |
+| Client idempotency keys | ❌ G-04 (M5) |
+| Stale-upload expiry and cleanup | ✅ (30 min); failed-upload fast path ❌ G-02 |
+| Node start-up scan and `temp/` cleanup | ✅ |
+| Node re-registration with block inventory | ⚠️ trusts IDs without checksum (G-06) |
+| Under-replication repair | ✅; stuck operations ❌ G-22 |
+| Periodic replica verification | ❌ G-05 (M6) |
+| Orphan reconciliation | ❌ G-08 (M7) |
+| Bounded retry with backoff and jitter | ⚠️ bounded per tick, no backoff (M7) |
+| Node drain and graceful shutdown | ⚠️ graceful shutdown drains TCP connections; drain state unreachable (G-17) |
+| Metadata backup and restore | ❌ M12 |
 
 ## 4. Consistency and durability contract
 
-For v0.2, a single metadata authority serializes object state transitions. For v0.3, replication must satisfy the configured write acknowledgement policy. M8 introduces stronger coordination for metadata leadership.
+The contract that holds **today** (v0.x):
 
-The implementation must state:
-- What an upload success guarantees.
-- How many copies are required.
-- Whether replicas are on independent failure domains.
-- What happens if a node fails immediately after acknowledgement.
-- Whether reads are allowed from replicas that have not completed verification.
-- What guarantees are lost during a network partition.
+| Question | Answer |
+|---|---|
+| What does an upload success guarantee? | Every block was checksum-verified and written by `R` distinct nodes, and the metadata transaction committed. It survives a process crash of any one component. It does **not** yet survive power loss on the nodes (G-01, fixed in M2). |
+| How many copies are required? | `R` = `Cluster:ReplicationFactor`, default 2, all acknowledged before commit ([ADR-0007](decisions/0007-durability-and-commit-point.md)). |
+| Are replicas on independent failure domains? | On distinct nodes only. There are no rack or host domains; two nodes on one host share its fate. |
+| What if a node fails right after acknowledgement? | The other `R − 1` replicas serve reads; repair copies the block to another healthy node. With R=2, losing the second node before repair loses the block. |
+| Are reads allowed from replicas that have not completed verification? | Yes, as a fallback: every read is checked against the block checksum before any byte is sent, so an unverified replica cannot return wrong data, only fail. |
+| What guarantees are lost during a partition? | Uploads need `R` healthy nodes; with fewer reachable, uploads fail (`503`). Reads need one reachable replica per block. Repair may over-replicate (G-07). Metadata stays consistent because a single Coordinator serializes all changes. |
 
-Do not use the phrase “strong consistency” without specifying the operations and failure conditions to which it applies.
+"Consistent" in MiniVault means: a single Coordinator serializes every metadata change through
+one database, so a file is either `Available` with all its blocks committed or not downloadable
+at all. No stronger claim is made.
 
 ## 5. Required failure tests
 
-- Kill a node during upload.
-- Kill a node after staging but before acknowledgement.
-- Kill coordinator after staging but before metadata commit.
-- Kill coordinator after metadata commit but before client response.
-- Drop the response to a successful idempotent request and retry.
-- Partition one node from the coordinator.
-- Restart a node with staged temporary files.
-- Corrupt bytes on disk and verify detection.
-- Make metadata database unavailable.
-- Fill a node disk and verify controlled rejection/backpressure.
+| Scenario | Covered today by | Milestone |
+|---|---|---|
+| Kill a node during upload | — | M5 |
+| Kill a node after staging, before acknowledgement | — | M5 |
+| Kill the Coordinator after staging, before the metadata commit | — | M5 |
+| Kill the Coordinator after the commit, before the client response | — | M5 (with G-04) |
+| Drop the response to a successful idempotent request and retry | — | M5 |
+| Stop a node; repair and download still succeed | `StoppingNode_TriggersRepair_AndDownloadStillSucceeds` | M6 ✅ |
+| Restart a node; persisted blocks recovered | `RestartNode_RecoversPersistedBlocks` | M2 ✅ |
+| Readiness reflects a stopped node | `HealthReady_ReflectsStoppedStorageNode` | M11 ✅ |
+| Another user cannot read or delete a file | `OtherUserCannotReadOrDeleteFile` | M10 ✅ |
+| Partition one node from the Coordinator, then heal | — | M7 |
+| Restart a node with temporary files present | — | M2 |
+| Corrupt bytes on disk; detect on read and on repair | — | M2 (node), M6 (cluster) |
+| Make the metadata database unavailable | — | M4 |
+| Fill a node disk; controlled rejection | — | M2 |
+| Two Coordinators against one database are refused | — | M8 |

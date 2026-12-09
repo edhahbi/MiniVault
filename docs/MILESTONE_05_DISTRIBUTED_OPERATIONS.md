@@ -1,23 +1,30 @@
-# Milestone 05 — DISTRIBUTED — OPERATIONS: Distributed Object Operations
+# Milestone 05 — DISTRIBUTED — OPERATIONS: Distributed File Operations
 
 ## Objective
 Complete end-to-end upload, commit, download, and delete across coordinator and storage nodes.
 
 ## Scope
-- Implement upload-session creation and target selection.
-- Transfer data to selected nodes using streaming RPCs or documented direct-transfer flow.
+- Implement upload planning and target selection.
+- Transfer data to selected nodes through the Coordinator (ADR-0005).
 - Verify size and checksum at each target.
 - Implement commit protocol and explicit commit point.
-- Implement object lookup and replica selection for downloads.
+- Implement file lookup and replica selection for downloads.
 - Implement logical delete and retryable physical cleanup.
-- Implement operation status and idempotent retries.
+- Implement idempotent retries (`Idempotency-Key`); decide whether an operation-status API is needed (G-19).
 - Add reconciliation for coordinator crashes between node and metadata steps.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: streaming upload through the Coordinator, explicit commit point (ADR-0007), failover download, logical delete with retried physical cleanup, idempotent completion per upload id.
+
+Must close: **G-02**, **G-03**, **G-04**, **G-15**, **G-19**, **G-21**, **G-23**, **G-24**, the ADR-0011 open points, and the five kill/retry failure tests in FAILURE_MODEL §5.
+
 ## Acceptance criteria
-- [ ] Client can upload, commit, retrieve, and delete objects through stable APIs.
-- [ ] Committed objects are never visible before the commit point.
-- [ ] Retries after uncertain responses do not create duplicate objects.
-- [ ] Coordinator restart does not permanently orphan valid staged data.
+- [ ] Client can upload, retrieve, and delete files through stable APIs.
+- [ ] Files are never downloadable or reported `Available` before the commit point.
+- [ ] Retries after uncertain responses do not create duplicate files or spurious conflicts.
+- [ ] Coordinator restart does not permanently orphan block data or leave files stuck in `Uploading` or `Deleting`.
 - [ ] Large transfers remain bounded in memory.
 - [ ] End-to-end tests run against multiple real node processes or containers.
 

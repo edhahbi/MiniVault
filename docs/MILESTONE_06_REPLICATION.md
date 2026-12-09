@@ -6,15 +6,22 @@ Store multiple verified copies and make write durability policy explicit.
 ## Scope
 - Add configurable replication factor and acknowledgement policy.
 - Implement replica placement across distinct nodes and, where available, failure domains.
-- Implement staged replication and replica acknowledgements.
+- Implement replication with per-replica acknowledgements.
 - Record replica lifecycle and verified checksums.
 - Implement read selection among healthy replicas.
 - Implement initial repair for missing replicas.
 - Document the exact write acknowledgement and durability guarantee.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: `R` = 2 on distinct healthy nodes, all-replicas acknowledgement, verified reads with failover, node-to-node repair (`StoppingNode_TriggersRepair_AndDownloadStillSucceeds`).
+
+Must close: **G-05** (`Corrupt` state, scrubbing, explicit data-loss reporting). Failure domains beyond "distinct node" are optional.
+
 ## Acceptance criteria
 - [ ] A successful write meets the configured acknowledgement policy.
-- [ ] No two replicas for one object are placed on the same node.
+- [ ] No two replicas for one block are placed on the same node.
 - [ ] A failed replica is not treated as healthy.
 - [ ] Reads can use another verified replica when one node is unavailable.
 - [ ] Repair restores the configured replica count when enough healthy capacity exists.

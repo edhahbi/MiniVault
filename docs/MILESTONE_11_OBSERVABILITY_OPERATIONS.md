@@ -12,6 +12,13 @@ Make cluster behavior diagnosable and provide actionable operator visibility.
 - Add readiness/liveness checks with distinct semantics.
 - Document log retention, metric labels, and cardinality limits.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists (ADR-0010): structured logs, `/health/live` and `/health/ready`, Blazor admin dashboard with live updates, Prometheus/Grafana/blackbox overlay with alert rules.
+
+Must close: **G-13** (OpenTelemetry traces and metrics, correlation IDs carried to nodes), plus runbooks.
+
 ## Acceptance criteria
 - [ ] An operator can trace a request across coordinator and storage nodes.
 - [ ] Dashboards show node state, capacity, request latency, failures, and replication health.

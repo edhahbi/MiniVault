@@ -5,11 +5,18 @@ Separate the storage engine into independently running storage-node processes an
 
 ## Scope
 - Create node host and coordinator host projects or equivalent deployable processes.
-- Define versioned protobuf contracts and gRPC services.
+- Keep the versioned `VLT1` TCP block protocol and the HTTP control-plane contracts (ADR-0004); gRPC is not adopted.
 - Implement node identity, registration, heartbeat, and graceful shutdown.
 - Expose node health and capacity information.
 - Add deadlines, cancellation, bounded message sizes, and structured RPC errors.
 - Add Docker Compose development topology with one coordinator and at least three nodes.
+
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: separate Coordinator and node processes, registration and heartbeats over HTTP, `VLT1` TCP protocol with frame tests, Docker Compose with one Coordinator and three nodes, graceful TCP shutdown.
+
+Must close: **G-11** (block-size compatibility at registration). Protocol is TCP + HTTP, not gRPC (ADR-0004).
 
 ## Acceptance criteria
 - [ ] Three independent node processes can register with the coordinator.

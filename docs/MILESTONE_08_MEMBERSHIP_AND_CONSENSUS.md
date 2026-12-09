@@ -12,6 +12,13 @@ Make critical cluster metadata coordination resilient to coordinator failure and
 - Test leader loss, re-election, membership changes, and partitions.
 - Document operational backup and restore for consensus state.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: one Coordinator, metadata in one database (ADR-0008).
+
+Must close: **G-14** (a second Coordinator is refused or fenced).
+
 ## Acceptance criteria
 - [ ] A single authoritative leader is established by the selected consensus mechanism.
 - [ ] Conflicting metadata commits cannot be accepted by competing leaders.

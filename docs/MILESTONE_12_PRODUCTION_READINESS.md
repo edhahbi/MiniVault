@@ -10,13 +10,20 @@ Prove the system can be deployed, upgraded, operated, backed up, restored, and t
 - Define configuration, secrets, persistent volumes, and resource limits.
 - Implement graceful shutdown and rolling upgrade compatibility checks.
 - Document backup/restore for metadata and consensus state.
-- Perform restore drills and verify object checksums.
+- Perform restore drills and verify file and block checksums.
 - Publish SLOs, capacity assumptions, supported versions, and operational runbooks.
 - Complete a production readiness review against explicit release gates.
 
+## Starting point
+See [`BASELINE.md`](BASELINE.md).
+
+Exists: unit, integration and cluster test suites; Docker Compose deployment with `.env` secrets.
+
+Must decide: stay on .NET 11 (STS) or move to the next LTS release (ADR-0009). Must add metadata backup and restore.
+
 ## Acceptance criteria
 - [ ] A clean environment can be deployed from documented instructions.
-- [ ] A backup can be restored and object integrity verified.
+- [ ] A backup can be restored and file integrity verified.
 - [ ] Supported rolling upgrade paths pass compatibility tests.
 - [ ] Failure and load tests meet documented thresholds.
 - [ ] All known data-loss and split-brain risks are documented with mitigations.
